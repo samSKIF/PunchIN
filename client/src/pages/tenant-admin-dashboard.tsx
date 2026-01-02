@@ -93,6 +93,8 @@ export default function TenantAdminDashboard() {
   const [newManagerPassword, setNewManagerPassword] = useState<string | null>(null);
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
   const [copiedCredential, setCopiedCredential] = useState(false);
+  
+  const isAdmin = user?.role === "tenant_admin";
 
   const { data: employees, isLoading } = useQuery<EmployeeWithDept[]>({
     queryKey: ["/api/employees"],
@@ -701,6 +703,7 @@ export default function TenantAdminDashboard() {
               <MapPin className="h-4 w-4 mr-2" />
               Locations
             </Button>
+            {isAdmin && (
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               if (open) {
                 setIsDialogOpen(true);
@@ -785,6 +788,7 @@ export default function TenantAdminDashboard() {
               )}
             </DialogContent>
           </Dialog>
+            )}
           </div>
         </div>
 
@@ -846,7 +850,7 @@ export default function TenantAdminDashboard() {
                   <TableHead className="hidden md:table-cell">Department</TableHead>
                   <TableHead className="hidden lg:table-cell">Contact</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-[80px]">Actions</TableHead>
+                  {isAdmin && <TableHead className="w-[80px]">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -890,6 +894,7 @@ export default function TenantAdminDashboard() {
                     <TableCell>
                       <ActiveBadge isActive={employee.isActive} />
                     </TableCell>
+                    {isAdmin && (
                     <TableCell>
                       <Button
                         variant="ghost"
@@ -900,6 +905,7 @@ export default function TenantAdminDashboard() {
                         <Pencil className="h-4 w-4" />
                       </Button>
                     </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -909,9 +915,9 @@ export default function TenantAdminDashboard() {
           <EmptyState
             icon={Users}
             title="No employees yet"
-            description="Add your first employee to start tracking time"
-            actionLabel="Add Employee"
-            onAction={() => setIsDialogOpen(true)}
+            description={isAdmin ? "Add your first employee to start tracking time" : "No employees available to view"}
+            actionLabel={isAdmin ? "Add Employee" : undefined}
+            onAction={isAdmin ? () => setIsDialogOpen(true) : undefined}
           />
         )}
       </main>

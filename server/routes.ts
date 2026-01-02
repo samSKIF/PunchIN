@@ -352,10 +352,10 @@ export async function registerRoutes(
     }
   });
 
-  // ==================== DEPARTMENT ROUTES (Tenant Admin) ====================
+  // ==================== DEPARTMENT ROUTES (Tenant Admin + Manager View) ====================
 
-  // Get departments for current tenant
-  app.get("/api/departments", requireRole("tenant_admin"), async (req, res) => {
+  // Get departments for current tenant (managers can view, admins can edit)
+  app.get("/api/departments", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
@@ -879,10 +879,10 @@ export async function registerRoutes(
     }
   });
 
-  // ==================== LOCATION ROUTES (Tenant Admin) ====================
+  // ==================== LOCATION ROUTES (Tenant Admin + Manager View) ====================
 
-  // Get all locations for tenant
-  app.get("/api/locations", requireRole("tenant_admin"), async (req, res) => {
+  // Get all locations for tenant (managers can view, admins can edit)
+  app.get("/api/locations", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
@@ -894,8 +894,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get single location
-  app.get("/api/locations/:id", requireRole("tenant_admin"), async (req, res) => {
+  // Get single location (managers can view, admins can edit)
+  app.get("/api/locations/:id", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       const location = await storage.getLocation(req.params.id);
       if (!location || location.tenantId !== req.session.tenantId) {

@@ -41,6 +41,8 @@ export default function DepartmentsPage() {
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<DepartmentWithManager | null>(null);
+  
+  const isAdmin = user?.role === "tenant_admin";
 
   const { data: departments, isLoading: isLoadingDepartments } = useQuery<DepartmentWithManager[]>({
     queryKey: ["/api/departments"],
@@ -184,6 +186,7 @@ export default function DepartmentsPage() {
               {departments?.length || 0} department{(departments?.length || 0) !== 1 ? "s" : ""}
             </p>
           </div>
+          {isAdmin && (
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             if (!open) handleCloseDialog();
             else setIsDialogOpen(true);
@@ -271,6 +274,7 @@ export default function DepartmentsPage() {
               </Form>
             </DialogContent>
           </Dialog>
+          )}
         </div>
 
         {isLoading ? (
@@ -283,7 +287,7 @@ export default function DepartmentsPage() {
                   <TableHead>Department</TableHead>
                   <TableHead>Manager</TableHead>
                   <TableHead className="text-center">Employees</TableHead>
-                  <TableHead className="w-[100px]">Actions</TableHead>
+                  {isAdmin && <TableHead className="w-[100px]">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -310,6 +314,7 @@ export default function DepartmentsPage() {
                     <TableCell className="text-center">
                       <span className="font-medium">{getEmployeeCount(department.id)}</span>
                     </TableCell>
+                    {isAdmin && (
                     <TableCell>
                       <div className="flex items-center gap-1">
                         <Button
@@ -330,6 +335,7 @@ export default function DepartmentsPage() {
                         </Button>
                       </div>
                     </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -339,9 +345,9 @@ export default function DepartmentsPage() {
           <EmptyState
             icon={Users}
             title="No departments yet"
-            description="Create departments to organize your employees into teams"
-            actionLabel="Add Department"
-            onAction={() => setIsDialogOpen(true)}
+            description={isAdmin ? "Create departments to organize your employees into teams" : "No departments available to view"}
+            actionLabel={isAdmin ? "Add Department" : undefined}
+            onAction={isAdmin ? () => setIsDialogOpen(true) : undefined}
           />
         )}
       </main>

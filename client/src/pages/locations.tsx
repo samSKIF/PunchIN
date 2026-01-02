@@ -156,6 +156,8 @@ export default function LocationsPage() {
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<Location | null>(null);
+  
+  const isAdmin = user?.role === "tenant_admin";
   const [selectedPosition, setSelectedPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [mapCenter, setMapCenter] = useState<[number, number]>([40.7128, -74.006]);
   const [dialogMapCenter, setDialogMapCenter] = useState<[number, number]>([40.7128, -74.006]);
@@ -331,6 +333,7 @@ export default function LocationsPage() {
                 <CardTitle>Locations</CardTitle>
                 <CardDescription>Manage work locations for employee check-in</CardDescription>
               </div>
+              {isAdmin && (
               <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
                 <DialogTrigger asChild>
                   <Button data-testid="button-add-location">
@@ -458,6 +461,7 @@ export default function LocationsPage() {
                   </Form>
                 </DialogContent>
               </Dialog>
+              )}
             </CardHeader>
             <CardContent>
               {isLoading ? (
@@ -477,7 +481,7 @@ export default function LocationsPage() {
                       <TableHead>Name</TableHead>
                       <TableHead>Address</TableHead>
                       <TableHead className="text-center">Radius</TableHead>
-                      <TableHead className="w-12"></TableHead>
+                      {isAdmin && <TableHead className="w-12"></TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -488,6 +492,7 @@ export default function LocationsPage() {
                           {location.address || "-"}
                         </TableCell>
                         <TableCell className="text-center">{location.radius}m</TableCell>
+                        {isAdmin && (
                         <TableCell>
                           <div className="flex items-center gap-1">
                             <Button
@@ -508,6 +513,7 @@ export default function LocationsPage() {
                             </Button>
                           </div>
                         </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
