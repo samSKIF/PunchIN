@@ -1,26 +1,50 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Clock, LogOut, Play, Square, Coffee, ArrowRight } from "lucide-react";
+import { Clock, LogOut, Play, Square, Coffee, ArrowRight, MapPin, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeStatusBadge } from "@/components/status-badge";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { TimeEntry, TimeEntryStatus } from "@shared/schema";
+import { getDistance } from "geolib";
+import type { TimeEntry, TimeEntryStatus, Location } from "@shared/schema";
 
 interface CurrentStatus {
   status: TimeEntryStatus | "not_clocked_in";
   currentEntry: TimeEntry | null;
 }
 
+interface GpsState {
+  latitude: number | null;
+  longitude: number | null;
+  error: string | null;
+  loading: boolean;
+}
+
+interface NearbyLocation {
+  location: Location;
+  distance: number;
+}
+
 export default function EmployeePunchPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { user, logout } = useAuth();
+  
+  const [gpsState, setGpsState] = useState<GpsState>({
+    latitude: null,
+    longitude: null,
+    error: null,
+    loading: true,
+  });
+  const [nearestLocation, setNearestLocation] = useState<NearbyLocation | null>(null);
+  const [isWithinGeofence, setIsWithinGeofence] = useState(false);
 
   const { data: currentStatus, isLoading: isLoadingStatus } = useQuery<CurrentStatus>({
     queryKey: ["/api/time-entries/current"],
@@ -30,9 +54,96 @@ export default function EmployeePunchPage() {
     queryKey: ["/api/time-entries/recent"],
   });
 
+  const { data: locations, isLoading: isLoadingLocations } = useQuery<Location[]>({
+    queryKey: ["/api/locations"],
+  });
+
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setGpsState(prev => ({ ...prev, error: "Geolocation is not supported by your browser", loading: false }));
+      return;
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        setGpsState({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          error: null,
+          loading: false,
+        });
+      },
+      (error) => {
+        let errorMessage = "Unable to get your location";
+        if (error.code === error.PERMISSION_DENIED) {
+          errorMessage = "Location access denied. Please enable location services to clock in.";
+        } else if (error.code === error.POSITION_UNAVAILABLE) {
+          errorMessage = "Location information unavailable";
+        } else if (error.code === error.TIMEOUT) {
+          errorMessage = "Location request timed out";
+        }
+        setGpsState(prev => ({ ...prev, error: errorMessage, loading: false }));
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
+  const locationsLoaded = !isLoadingLocations && locations !== undefined;
+  const hasLocationsConfigured = locationsLoaded && locations.length > 0;
+
+  useEffect(() => {
+    if (!locationsLoaded) {
+      setNearestLocation(null);
+      setIsWithinGeofence(false);
+      return;
+    }
+
+    if (locations.length === 0) {
+      setNearestLocation(null);
+      setIsWithinGeofence(true);
+      return;
+    }
+
+    if (gpsState.latitude === null || gpsState.longitude === null) {
+      setNearestLocation(null);
+      setIsWithinGeofence(false);
+      return;
+    }
+
+    let nearest: NearbyLocation | null = null;
+    let withinAny = false;
+
+    for (const loc of locations!) {
+      const distance = getDistance(
+        { latitude: gpsState.latitude, longitude: gpsState.longitude },
+        { latitude: Number(loc.latitude), longitude: Number(loc.longitude) }
+      );
+
+      if (!nearest || distance < nearest.distance) {
+        nearest = { location: loc, distance };
+      }
+
+      if (distance <= loc.radius) {
+        withinAny = true;
+        nearest = { location: loc, distance };
+      }
+    }
+
+    setNearestLocation(nearest);
+    setIsWithinGeofence(withinAny);
+  }, [gpsState.latitude, gpsState.longitude, locations, locationsLoaded]);
+
   const punchMutation = useMutation({
     mutationFn: async (action: "clock_in" | "clock_out" | "start_break" | "end_break") => {
-      const response = await apiRequest("POST", `/api/time-entries/${action}`);
+      const body: { latitude?: number; longitude?: number; locationId?: string } = {};
+      if (action === "clock_in" && gpsState.latitude !== null && gpsState.longitude !== null && nearestLocation) {
+        body.latitude = gpsState.latitude;
+        body.longitude = gpsState.longitude;
+        body.locationId = nearestLocation.location.id;
+      }
+      const response = await apiRequest("POST", `/api/time-entries/${action}`, body);
       return response.json();
     },
     onSuccess: (_, action) => {
@@ -144,16 +255,54 @@ export default function EmployeePunchPage() {
               </CardContent>
             </Card>
 
+            {status === "not_clocked_in" && (hasLocationsConfigured || isLoadingLocations) && (
+              <Card className="mb-6">
+                <CardContent className="pt-4">
+                  {isLoadingLocations || gpsState.loading ? (
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>{isLoadingLocations ? "Checking work locations..." : "Getting your location..."}</span>
+                    </div>
+                  ) : gpsState.error ? (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{gpsState.error}</AlertDescription>
+                    </Alert>
+                  ) : isWithinGeofence && nearestLocation ? (
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-5 w-5 text-green-600" />
+                      <div>
+                        <p className="font-medium text-green-600" data-testid="text-location-status">
+                          At {nearestLocation.location.name}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {nearestLocation.distance}m from check-in point
+                        </p>
+                      </div>
+                    </div>
+                  ) : nearestLocation ? (
+                    <Alert variant="destructive">
+                      <MapPin className="h-4 w-4" />
+                      <AlertDescription>
+                        You are {nearestLocation.distance}m away from {nearestLocation.location.name} (max {nearestLocation.location.radius}m). 
+                        Move closer to clock in.
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
+                </CardContent>
+              </Card>
+            )}
+
             <div className="space-y-3 mb-8">
               {status === "not_clocked_in" && (
                 <Button
                   className="w-full h-24 text-xl font-semibold rounded-2xl"
                   onClick={() => punchMutation.mutate("clock_in")}
-                  disabled={isPending}
+                  disabled={isPending || isLoadingLocations || !isWithinGeofence}
                   data-testid="button-clock-in"
                 >
                   <Play className="h-8 w-8 mr-3" />
-                  {isPending ? "Clocking In..." : "Clock In"}
+                  {isPending ? "Clocking In..." : isLoadingLocations ? "Loading..." : (hasLocationsConfigured && gpsState.loading) ? "Locating..." : "Clock In"}
                 </Button>
               )}
 
