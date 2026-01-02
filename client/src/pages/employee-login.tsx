@@ -109,7 +109,7 @@ export default function EmployeeLoginPage() {
         <header className="flex items-center justify-between p-4 border-b">
           <div className="flex items-center gap-2">
             <Clock className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">WorkPunch</span>
+            <span className="text-xl font-bold">PunchPlex</span>
           </div>
           <ThemeToggle />
         </header>
@@ -146,7 +146,7 @@ export default function EmployeeLoginPage() {
       <header className="flex items-center justify-between p-4 border-b">
         <div className="flex items-center gap-2">
           <Clock className="h-6 w-6 text-primary" />
-          <span className="text-xl font-bold">WorkPunch</span>
+          <span className="text-xl font-bold">PunchPlex</span>
         </div>
         <ThemeToggle />
       </header>
@@ -223,7 +223,7 @@ export default function EmployeeLoginPage() {
       </main>
 
       <footer className="py-4 text-center text-sm text-muted-foreground border-t">
-        {tenantInfo.name} - Powered by WorkPunch
+        {tenantInfo.name} - Powered by PunchPlex
       </footer>
     </div>
   );

@@ -755,7 +755,7 @@ export default function TenantAdminDashboard() {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Clock className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">WorkPunch</span>
+            <span className="text-xl font-bold">PunchPlex</span>
           </div>
           <nav className="flex items-center gap-1">
             <Button

@@ -1,4 +1,4 @@
-# WorkPunch SaaS Design Guidelines
+# PunchPlex SaaS Design Guidelines
 
 ## Design Approach
 **System Selected:** Material Design principles adapted for B2B enterprise productivity

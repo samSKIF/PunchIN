@@ -1,7 +1,7 @@
-# WorkPunch SaaS - Time Tracking & HR Platform
+# PunchPlex SaaS - Time Tracking & HR Platform
 
 ## Overview
-WorkPunch is a B2B SaaS multi-tenant time tracking and HR platform. It supports three user roles with distinct interfaces and capabilities.
+PunchPlex is a B2B SaaS multi-tenant time tracking and HR platform. It supports three user roles with distinct interfaces and capabilities.
 
 ## Tech Stack
 - **Frontend**: React (Vite) + Tailwind CSS + Shadcn UI

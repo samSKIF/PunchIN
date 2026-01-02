@@ -60,7 +60,7 @@ export default function LoginPage() {
     },
   });
 
-  const savedCompanyCode = typeof window !== "undefined" ? localStorage.getItem("workpunch_company_code") || "" : "";
+  const savedCompanyCode = typeof window !== "undefined" ? localStorage.getItem("punchplex_company_code") || "" : "";
   
   const employeeForm = useForm<EmployeeLoginForm>({
     resolver: zodResolver(employeeLoginSchema),
@@ -114,7 +114,7 @@ export default function LoginPage() {
 
   const handleEmployeeUsernameSubmit = async (data: EmployeeLoginForm) => {
     // Save company code to localStorage for next time
-    localStorage.setItem("workpunch_company_code", data.companyCode.toUpperCase());
+    localStorage.setItem("punchplex_company_code", data.companyCode.toUpperCase());
     setEmployeeData({ companyCode: data.companyCode, username: data.username });
     setShowPinPad(true);
   };
@@ -155,7 +155,7 @@ export default function LoginPage() {
       <header className="flex items-center justify-between p-4 border-b">
         <div className="flex items-center gap-2">
           <Clock className="h-6 w-6 text-primary" />
-          <span className="text-xl font-bold">WorkPunch</span>
+          <span className="text-xl font-bold">PunchPlex</span>
         </div>
         <ThemeToggle />
       </header>
@@ -164,7 +164,7 @@ export default function LoginPage() {
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl font-bold" data-testid="text-login-title">
-              Welcome to WorkPunch
+              Welcome to PunchPlex
             </CardTitle>
             <CardDescription data-testid="text-login-description">
               Sign in to manage your time tracking
@@ -368,7 +368,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="py-4 text-center text-sm text-muted-foreground border-t">
-        WorkPunch SaaS - Time Tracking & HR Platform
+        PunchPlex SaaS - Time Tracking & HR Platform
       </footer>
     </div>
   );

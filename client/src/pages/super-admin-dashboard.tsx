@@ -183,7 +183,7 @@ export default function SuperAdminDashboard() {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Clock className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">WorkPunch</span>
+            <span className="text-xl font-bold">PunchPlex</span>
             <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded-md font-medium">
               Super Admin
             </span>
@@ -204,7 +204,7 @@ export default function SuperAdminDashboard() {
               Tenant Management
             </h1>
             <p className="text-muted-foreground mt-1">
-              Manage all companies using WorkPunch
+              Manage all companies using PunchPlex
             </p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -416,7 +416,7 @@ export default function SuperAdminDashboard() {
           <EmptyState
             icon={Building2}
             title="No tenants yet"
-            description="Create your first tenant to get started with WorkPunch"
+            description="Create your first tenant to get started with PunchPlex"
             actionLabel="Create Tenant"
             onAction={() => setIsDialogOpen(true)}
           />
