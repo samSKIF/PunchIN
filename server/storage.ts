@@ -43,6 +43,7 @@ export interface IStorage {
   getTimeEntry(id: string): Promise<TimeEntry | undefined>;
   getTimeEntriesByUser(userId: string, limit?: number): Promise<TimeEntry[]>;
   getCurrentTimeEntry(userId: string): Promise<TimeEntry | undefined>;
+  getActiveTimeEntriesForTenant(tenantId: string): Promise<Array<TimeEntry & { user: User; location: Location | null }>>;
   createTimeEntry(entry: InsertTimeEntry): Promise<TimeEntry>;
   updateTimeEntry(id: string, entry: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined>;
 
@@ -238,6 +239,28 @@ export class DatabaseStorage implements IStorage {
   async updateTimeEntry(id: string, entry: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined> {
     const [updated] = await db.update(timeEntries).set(entry).where(eq(timeEntries.id, id)).returning();
     return updated || undefined;
+  }
+
+  async getActiveTimeEntriesForTenant(tenantId: string): Promise<Array<TimeEntry & { user: User; location: Location | null }>> {
+    const entries = await db.select({
+      timeEntry: timeEntries,
+      user: users,
+      location: locations,
+    })
+    .from(timeEntries)
+    .innerJoin(users, eq(timeEntries.userId, users.id))
+    .leftJoin(locations, eq(timeEntries.locationId, locations.id))
+    .where(and(
+      eq(timeEntries.tenantId, tenantId),
+      sql`${timeEntries.status} IN ('clocked_in', 'on_break')`
+    ))
+    .orderBy(desc(timeEntries.clockInTime));
+
+    return entries.map(e => ({
+      ...e.timeEntry,
+      user: e.user,
+      location: e.location,
+    }));
   }
 
   // Schedule operations
