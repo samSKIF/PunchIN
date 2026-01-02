@@ -149,10 +149,10 @@ export default function SchedulerPage() {
   const form = useForm<ShiftFormData>({
     resolver: zodResolver(shiftSchema),
     defaultValues: {
-      userId: "",
+      userId: "__unassigned__",
       startTime: "09:00",
       endTime: "17:00",
-      skillRoleId: "",
+      skillRoleId: "__none__",
       notes: "",
     },
   });
@@ -176,10 +176,10 @@ export default function SchedulerPage() {
 
       const res = await apiRequest("POST", "/api/scheduler/shifts", {
         locationId: data.locationId,
-        userId: data.userId || null,
+        userId: data.userId === "__unassigned__" ? null : (data.userId || null),
         startTime: startDateTime.toISOString(),
         endTime: endDateTime.toISOString(),
-        skillRoleId: data.skillRoleId || null,
+        skillRoleId: data.skillRoleId === "__none__" ? null : (data.skillRoleId || null),
         notes: data.notes || null,
       });
       return res.json();
@@ -219,6 +219,13 @@ export default function SchedulerPage() {
           }
         }
         updatePayload.endTime = endDateTime.toISOString();
+      }
+
+      if (data.userId !== undefined) {
+        updatePayload.userId = data.userId === "__unassigned__" ? null : (data.userId || null);
+      }
+      if (data.skillRoleId !== undefined) {
+        updatePayload.skillRoleId = data.skillRoleId === "__none__" ? null : (data.skillRoleId || null);
       }
 
       const res = await apiRequest("PATCH", `/api/scheduler/shifts/${id}`, updatePayload);
@@ -407,10 +414,10 @@ export default function SchedulerPage() {
     setSelectedCell({ date: dropData.date, userId: dropData.userId });
     setEditingShift(null);
     form.reset({
-      userId: dragData.employeeId,
+      userId: dragData.employeeId || "__unassigned__",
       startTime: "09:00",
       endTime: "17:00",
-      skillRoleId: dragData.skillRoleId || "",
+      skillRoleId: dragData.skillRoleId || "__none__",
       notes: "",
     });
     setIsShiftModalOpen(true);
@@ -454,10 +461,10 @@ export default function SchedulerPage() {
     setSelectedCell({ date, userId });
     setEditingShift(null);
     form.reset({
-      userId: userId || "",
+      userId: userId || "__unassigned__",
       startTime: "09:00",
       endTime: "17:00",
-      skillRoleId: "",
+      skillRoleId: "__none__",
       notes: "",
     });
     setIsShiftModalOpen(true);
@@ -470,10 +477,10 @@ export default function SchedulerPage() {
     const start = new Date(shift.startTime);
     const end = new Date(shift.endTime);
     form.reset({
-      userId: shift.userId || "",
+      userId: shift.userId || "__unassigned__",
       startTime: format(start, "HH:mm"),
       endTime: format(end, "HH:mm"),
-      skillRoleId: shift.skillRoleId || "",
+      skillRoleId: shift.skillRoleId || "__none__",
       notes: shift.notes || "",
     });
     setIsShiftModalOpen(true);
@@ -758,7 +765,7 @@ export default function SchedulerPage() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="">Open Shift</SelectItem>
+                        <SelectItem value="__unassigned__">Open Shift</SelectItem>
                         {availableEmployeesForModal.length === 0 ? (
                           <div className="px-2 py-1.5 text-sm text-muted-foreground italic">
                             No employees available
@@ -824,7 +831,7 @@ export default function SchedulerPage() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="">No specific role</SelectItem>
+                        <SelectItem value="__none__">No specific role</SelectItem>
                         {skillRoles?.map(role => (
                           <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>
                         ))}
