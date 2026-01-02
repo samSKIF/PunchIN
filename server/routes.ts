@@ -1724,17 +1724,20 @@ export async function registerRoutes(
         return res.status(400).json({ error: "User not found" });
       }
 
-      const { latitude, longitude } = req.body;
+      const { latitude, longitude, locationId } = req.body;
 
-      // Get tenant locations and determine which location to use
-      const tenantLocations = await storage.getLocationsByTenant(user.tenantId);
-      let assignedLocationId: string | null = null;
-      
-      if (tenantLocations.length === 1) {
-        // Only one location exists - automatically assign it to all employees
-        assignedLocationId = tenantLocations[0].id;
+      // Validate that employee has an active scheduled shift at the specified location
+      if (!locationId) {
+        return res.status(400).json({ error: "No location specified" });
       }
-      // For multiple locations, assignment will come from scheduler (future feature)
+
+      const activeShift = await storage.getActiveShiftForUser(user.id, locationId);
+      if (!activeShift) {
+        return res.status(400).json({ 
+          error: "No scheduled shift", 
+          message: "You don't have a scheduled shift at this location right now" 
+        });
+      }
 
       const entry = await storage.createTimeEntry({
         tenantId: user.tenantId,
@@ -1743,7 +1746,7 @@ export async function registerRoutes(
         clockInTime: new Date(),
         punchInLat: latitude ? parseFloat(latitude) : null,
         punchInLong: longitude ? parseFloat(longitude) : null,
-        locationId: assignedLocationId,
+        locationId: locationId,
       });
 
       res.status(201).json(entry);
