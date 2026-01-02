@@ -567,17 +567,6 @@ export default function EmployeePunchPage() {
           </div>
         ) : (
           <div className="flex-1 p-4">
-            <div className="text-center mb-6 pt-4">
-              <Avatar className="w-20 h-20 mx-auto mb-4">
-                <AvatarImage src={user?.profilePictureUrl || undefined} />
-                <AvatarFallback className="text-2xl bg-primary/10 text-primary">
-                  {user?.fullName ? getInitials(user.fullName) : "?"}
-                </AvatarFallback>
-              </Avatar>
-              <h2 className="text-xl font-bold" data-testid="text-employee-name">{user?.fullName}</h2>
-              <p className="text-muted-foreground">@{user?.username}</p>
-            </div>
-
             {mySkillRoles && mySkillRoles.length > 0 && (
               <div className="mb-6">
                 <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
@@ -587,16 +576,16 @@ export default function EmployeePunchPage() {
                 <div className="flex flex-wrap gap-2">
                   {mySkillRoles.map((role) => (
                     <Badge
-                      key={role.id}
+                      key={role.skillRoleId}
                       variant="secondary"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1"
-                      data-testid={`badge-my-skill-${role.id}`}
+                      data-testid={`badge-my-skill-${role.skillRoleId}`}
                     >
                       <span 
                         className="w-2.5 h-2.5 rounded-full flex-shrink-0" 
-                        style={{ backgroundColor: role.color || "#6366f1" }}
+                        style={{ backgroundColor: role.skillRole.color || "#6366f1" }}
                       />
-                      <span className="text-sm">{role.name}</span>
+                      <span className="text-sm">{role.skillRole.name}</span>
                     </Badge>
                   ))}
                 </div>
