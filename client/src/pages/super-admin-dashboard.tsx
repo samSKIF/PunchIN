@@ -1,0 +1,310 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import { Building2, Plus, LogOut, Search, Clock } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { SubscriptionBadge } from "@/components/status-badge";
+import { EmptyState } from "@/components/empty-state";
+import { LoadingSpinner } from "@/components/loading-spinner";
+import { useAuth } from "@/lib/auth-context";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Tenant, SubscriptionStatus } from "@shared/schema";
+
+const createTenantSchema = z.object({
+  name: z.string().min(1, "Company name is required"),
+  subscriptionStatus: z.enum(["active", "trial", "suspended", "cancelled"]),
+  adminUsername: z.string().min(3, "Admin username must be at least 3 characters"),
+  adminPassword: z.string().min(6, "Admin password must be at least 6 characters"),
+  adminFullName: z.string().min(1, "Admin full name is required"),
+});
+
+type CreateTenantForm = z.infer<typeof createTenantSchema>;
+
+export default function SuperAdminDashboard() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const { user, logout } = useAuth();
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const { data: tenants, isLoading } = useQuery<Tenant[]>({
+    queryKey: ["/api/tenants"],
+  });
+
+  const createTenantMutation = useMutation({
+    mutationFn: async (data: CreateTenantForm) => {
+      const response = await apiRequest("POST", "/api/tenants", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tenants"] });
+      setIsDialogOpen(false);
+      toast({
+        title: "Tenant created",
+        description: "The new tenant has been created successfully.",
+      });
+      form.reset();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create tenant. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const form = useForm<CreateTenantForm>({
+    resolver: zodResolver(createTenantSchema),
+    defaultValues: {
+      name: "",
+      subscriptionStatus: "trial",
+      adminUsername: "",
+      adminPassword: "",
+      adminFullName: "",
+    },
+  });
+
+  const handleLogout = () => {
+    logout();
+    setLocation("/");
+  };
+
+  const filteredTenants = tenants?.filter((tenant) =>
+    tenant.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const stats = {
+    total: tenants?.length || 0,
+    active: tenants?.filter((t) => t.subscriptionStatus === "active").length || 0,
+    trial: tenants?.filter((t) => t.subscriptionStatus === "trial").length || 0,
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="sticky top-0 z-50 bg-background border-b">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <Clock className="h-6 w-6 text-primary" />
+            <span className="text-xl font-bold">WorkPunch</span>
+            <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded-md font-medium">
+              Super Admin
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button variant="ghost" size="icon" onClick={handleLogout} data-testid="button-logout">
+              <LogOut className="h-5 w-5" />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+          <div>
+            <h1 className="text-3xl font-bold" data-testid="text-page-title">
+              Tenant Management
+            </h1>
+            <p className="text-muted-foreground mt-1">
+              Manage all companies using WorkPunch
+            </p>
+          </div>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-create-tenant">
+                <Plus className="h-4 w-4 mr-2" />
+                Create Tenant
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Create New Tenant</DialogTitle>
+                <DialogDescription>
+                  Add a new company and create their admin account
+                </DialogDescription>
+              </DialogHeader>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit((data) => createTenantMutation.mutate(data))} className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Company Name</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Acme Inc." {...field} data-testid="input-tenant-name" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="subscriptionStatus"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Subscription Status</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-subscription-status">
+                              <SelectValue placeholder="Select status" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="trial">Trial</SelectItem>
+                            <SelectItem value="active">Active</SelectItem>
+                            <SelectItem value="suspended">Suspended</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="border-t pt-4">
+                    <p className="text-sm font-medium mb-4">Tenant Admin Account</p>
+                    <div className="space-y-4">
+                      <FormField
+                        control={form.control}
+                        name="adminFullName"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Admin Full Name</FormLabel>
+                            <FormControl>
+                              <Input placeholder="John Doe" {...field} data-testid="input-admin-fullname" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="adminUsername"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Admin Username</FormLabel>
+                            <FormControl>
+                              <Input placeholder="johndoe" {...field} data-testid="input-admin-username" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="adminPassword"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Admin Password</FormLabel>
+                            <FormControl>
+                              <Input type="password" placeholder="Create password" {...field} data-testid="input-admin-password" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </div>
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    disabled={createTenantMutation.isPending}
+                    data-testid="button-submit-tenant"
+                  >
+                    {createTenantMutation.isPending ? "Creating..." : "Create Tenant"}
+                  </Button>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Total Tenants</CardDescription>
+              <CardTitle className="text-4xl font-bold" data-testid="stat-total-tenants">
+                {stats.total}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Active Subscriptions</CardDescription>
+              <CardTitle className="text-4xl font-bold text-green-600" data-testid="stat-active-tenants">
+                {stats.active}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Trial Accounts</CardDescription>
+              <CardTitle className="text-4xl font-bold text-blue-600" data-testid="stat-trial-tenants">
+                {stats.trial}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </div>
+
+        <div className="relative mb-6">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search tenants..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10"
+            data-testid="input-search-tenants"
+          />
+        </div>
+
+        {isLoading ? (
+          <LoadingSpinner className="py-12" />
+        ) : filteredTenants && filteredTenants.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredTenants.map((tenant) => (
+              <Card key={tenant.id} className="hover-elevate" data-testid={`card-tenant-${tenant.id}`}>
+                <CardHeader>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Building2 className="h-5 w-5 text-primary" />
+                      </div>
+                      <div>
+                        <CardTitle className="text-lg" data-testid={`text-tenant-name-${tenant.id}`}>
+                          {tenant.name}
+                        </CardTitle>
+                        <CardDescription className="text-xs">
+                          Created {new Date(tenant.createdAt).toLocaleDateString()}
+                        </CardDescription>
+                      </div>
+                    </div>
+                    <SubscriptionBadge status={tenant.subscriptionStatus as SubscriptionStatus} />
+                  </div>
+                </CardHeader>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={Building2}
+            title="No tenants yet"
+            description="Create your first tenant to get started with WorkPunch"
+            actionLabel="Create Tenant"
+            onAction={() => setIsDialogOpen(true)}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

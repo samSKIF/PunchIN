@@ -1,18 +1,174 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { sql, relations } from "drizzle-orm";
+import { pgTable, text, varchar, timestamp, boolean, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Enums for role-based access control
+export const userRoleEnum = pgEnum("user_role", ["super_admin", "tenant_admin", "employee"]);
+export const subscriptionStatusEnum = pgEnum("subscription_status", ["active", "trial", "suspended", "cancelled"]);
+export const timeEntryStatusEnum = pgEnum("time_entry_status", ["clocked_in", "on_break", "clocked_out"]);
+
+// Tenants table - represents companies using the SaaS
+export const tenants = pgTable("tenants", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("trial"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Users table - includes tenant_id for multi-tenancy, supports both password and PIN auth
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
   username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  fullName: text("full_name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  passwordHash: text("password_hash"),
+  pinHash: text("pin_hash"),
+  role: userRoleEnum("role").notNull().default("employee"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+// Time entries table - tracks clock in/out and breaks
+export const timeEntries = pgTable("time_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clockInTime: timestamp("clock_in_time").notNull().defaultNow(),
+  clockOutTime: timestamp("clock_out_time"),
+  breakStart: timestamp("break_start"),
+  breakEnd: timestamp("break_end"),
+  status: timeEntryStatusEnum("status").notNull().default("clocked_in"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
+// Schedules table - for shift planning
+export const schedules = pgTable("schedules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  startTime: timestamp("start_time").notNull(),
+  endTime: timestamp("end_time").notNull(),
+  locationId: varchar("location_id"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Integrations table - for future HR tools
+export const integrations = pgTable("integrations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  providerName: text("provider_name").notNull(),
+  apiKey: text("api_key"),
+  configJson: text("config_json"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Relations
+export const tenantsRelations = relations(tenants, ({ many }) => ({
+  users: many(users),
+  timeEntries: many(timeEntries),
+  schedules: many(schedules),
+  integrations: many(integrations),
+}));
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  tenant: one(tenants, {
+    fields: [users.tenantId],
+    references: [tenants.id],
+  }),
+  timeEntries: many(timeEntries),
+  schedules: many(schedules),
+}));
+
+export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [timeEntries.tenantId],
+    references: [tenants.id],
+  }),
+  user: one(users, {
+    fields: [timeEntries.userId],
+    references: [users.id],
+  }),
+}));
+
+export const schedulesRelations = relations(schedules, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [schedules.tenantId],
+    references: [tenants.id],
+  }),
+  user: one(users, {
+    fields: [schedules.userId],
+    references: [users.id],
+  }),
+}));
+
+export const integrationsRelations = relations(integrations, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [integrations.tenantId],
+    references: [tenants.id],
+  }),
+}));
+
+// Insert schemas
+export const insertTenantSchema = createInsertSchema(tenants).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertScheduleSchema = createInsertSchema(schedules).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertIntegrationSchema = createInsertSchema(integrations).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Types
+export type Tenant = typeof tenants.$inferSelect;
+export type InsertTenant = z.infer<typeof insertTenantSchema>;
+
 export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+
+export type TimeEntry = typeof timeEntries.$inferSelect;
+export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
+
+export type Schedule = typeof schedules.$inferSelect;
+export type InsertSchedule = z.infer<typeof insertScheduleSchema>;
+
+export type Integration = typeof integrations.$inferSelect;
+export type InsertIntegration = z.infer<typeof insertIntegrationSchema>;
+
+// Auth types
+export type UserRole = "super_admin" | "tenant_admin" | "employee";
+export type SubscriptionStatus = "active" | "trial" | "suspended" | "cancelled";
+export type TimeEntryStatus = "clocked_in" | "on_break" | "clocked_out";
+
+// Login request schemas
+export const adminLoginSchema = z.object({
+  username: z.string().min(1, "Username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
+export const employeeLoginSchema = z.object({
+  username: z.string().min(1, "Username is required"),
+  pin: z.string().length(4, "PIN must be 4 digits"),
+});
+
+export type AdminLoginRequest = z.infer<typeof adminLoginSchema>;
+export type EmployeeLoginRequest = z.infer<typeof employeeLoginSchema>;

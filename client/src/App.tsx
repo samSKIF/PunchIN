@@ -3,14 +3,68 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { FullPageLoader } from "@/components/loading-spinner";
+import LoginPage from "@/pages/login";
+import SuperAdminDashboard from "@/pages/super-admin-dashboard";
+import TenantAdminDashboard from "@/pages/tenant-admin-dashboard";
+import EmployeePunchPage from "@/pages/employee-punch";
 import NotFound from "@/pages/not-found";
+
+function ProtectedRoute({ 
+  component: Component, 
+  allowedRoles 
+}: { 
+  component: React.ComponentType; 
+  allowedRoles: string[];
+}) {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <FullPageLoader />;
+  }
+
+  if (!user) {
+    window.location.href = "/";
+    return null;
+  }
+
+  if (!allowedRoles.includes(user.role)) {
+    window.location.href = "/";
+    return null;
+  }
+
+  return <Component />;
+}
 
 function Router() {
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/" component={LoginPage} />
+      <Route path="/super-admin">
+        {() => (
+          <ProtectedRoute 
+            component={SuperAdminDashboard} 
+            allowedRoles={["super_admin"]} 
+          />
+        )}
+      </Route>
+      <Route path="/admin">
+        {() => (
+          <ProtectedRoute 
+            component={TenantAdminDashboard} 
+            allowedRoles={["tenant_admin"]} 
+          />
+        )}
+      </Route>
+      <Route path="/punch">
+        {() => (
+          <ProtectedRoute 
+            component={EmployeePunchPage} 
+            allowedRoles={["employee"]} 
+          />
+        )}
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
@@ -20,8 +74,10 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Toaster />
-        <Router />
+        <AuthProvider>
+          <Toaster />
+          <Router />
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

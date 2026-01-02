@@ -1,38 +1,167 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { 
+  tenants, users, timeEntries, schedules, integrations,
+  type Tenant, type InsertTenant,
+  type User, type InsertUser,
+  type TimeEntry, type InsertTimeEntry,
+  type Schedule, type InsertSchedule,
+  type Integration, type InsertIntegration,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc } from "drizzle-orm";
 
 export interface IStorage {
+  // Tenant operations
+  getAllTenants(): Promise<Tenant[]>;
+  getTenant(id: string): Promise<Tenant | undefined>;
+  createTenant(tenant: InsertTenant): Promise<Tenant>;
+  updateTenant(id: string, tenant: Partial<InsertTenant>): Promise<Tenant | undefined>;
+
+  // User operations
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUsersByTenant(tenantId: string): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, user: Partial<InsertUser>): Promise<User | undefined>;
+
+  // Time entry operations
+  getTimeEntry(id: string): Promise<TimeEntry | undefined>;
+  getTimeEntriesByUser(userId: string, limit?: number): Promise<TimeEntry[]>;
+  getCurrentTimeEntry(userId: string): Promise<TimeEntry | undefined>;
+  createTimeEntry(entry: InsertTimeEntry): Promise<TimeEntry>;
+  updateTimeEntry(id: string, entry: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined>;
+
+  // Schedule operations
+  getSchedulesByUser(userId: string): Promise<Schedule[]>;
+  getSchedulesByTenant(tenantId: string): Promise<Schedule[]>;
+  createSchedule(schedule: InsertSchedule): Promise<Schedule>;
+
+  // Integration operations
+  getIntegrationsByTenant(tenantId: string): Promise<Integration[]>;
+  createIntegration(integration: InsertIntegration): Promise<Integration>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  // Tenant operations
+  async getAllTenants(): Promise<Tenant[]> {
+    return db.select().from(tenants).orderBy(desc(tenants.createdAt));
   }
 
+  async getTenant(id: string): Promise<Tenant | undefined> {
+    const [tenant] = await db.select().from(tenants).where(eq(tenants.id, id));
+    return tenant || undefined;
+  }
+
+  async createTenant(tenant: InsertTenant): Promise<Tenant> {
+    const [created] = await db.insert(tenants).values(tenant).returning();
+    return created;
+  }
+
+  async updateTenant(id: string, tenant: Partial<InsertTenant>): Promise<Tenant | undefined> {
+    const [updated] = await db.update(tenants).set(tenant).where(eq(tenants.id, id)).returning();
+    return updated || undefined;
+  }
+
+  // User operations
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async getUsersByTenant(tenantId: string): Promise<User[]> {
+    return db.select().from(users).where(
+      and(eq(users.tenantId, tenantId), eq(users.role, "employee"))
+    ).orderBy(desc(users.createdAt));
+  }
+
+  async createUser(user: InsertUser): Promise<User> {
+    const [created] = await db.insert(users).values(user).returning();
+    return created;
+  }
+
+  async updateUser(id: string, user: Partial<InsertUser>): Promise<User | undefined> {
+    const [updated] = await db.update(users).set(user).where(eq(users.id, id)).returning();
+    return updated || undefined;
+  }
+
+  // Time entry operations
+  async getTimeEntry(id: string): Promise<TimeEntry | undefined> {
+    const [entry] = await db.select().from(timeEntries).where(eq(timeEntries.id, id));
+    return entry || undefined;
+  }
+
+  async getTimeEntriesByUser(userId: string, limit: number = 10): Promise<TimeEntry[]> {
+    return db.select().from(timeEntries)
+      .where(eq(timeEntries.userId, userId))
+      .orderBy(desc(timeEntries.clockInTime))
+      .limit(limit);
+  }
+
+  async getCurrentTimeEntry(userId: string): Promise<TimeEntry | undefined> {
+    const entries = await db.select().from(timeEntries)
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.status, "clocked_in")
+      ))
+      .orderBy(desc(timeEntries.clockInTime))
+      .limit(1);
+    
+    if (entries.length > 0) return entries[0];
+
+    const breakEntries = await db.select().from(timeEntries)
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.status, "on_break")
+      ))
+      .orderBy(desc(timeEntries.clockInTime))
+      .limit(1);
+
+    return breakEntries[0] || undefined;
+  }
+
+  async createTimeEntry(entry: InsertTimeEntry): Promise<TimeEntry> {
+    const [created] = await db.insert(timeEntries).values(entry).returning();
+    return created;
+  }
+
+  async updateTimeEntry(id: string, entry: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined> {
+    const [updated] = await db.update(timeEntries).set(entry).where(eq(timeEntries.id, id)).returning();
+    return updated || undefined;
+  }
+
+  // Schedule operations
+  async getSchedulesByUser(userId: string): Promise<Schedule[]> {
+    return db.select().from(schedules)
+      .where(eq(schedules.userId, userId))
+      .orderBy(desc(schedules.startTime));
+  }
+
+  async getSchedulesByTenant(tenantId: string): Promise<Schedule[]> {
+    return db.select().from(schedules)
+      .where(eq(schedules.tenantId, tenantId))
+      .orderBy(desc(schedules.startTime));
+  }
+
+  async createSchedule(schedule: InsertSchedule): Promise<Schedule> {
+    const [created] = await db.insert(schedules).values(schedule).returning();
+    return created;
+  }
+
+  // Integration operations
+  async getIntegrationsByTenant(tenantId: string): Promise<Integration[]> {
+    return db.select().from(integrations)
+      .where(eq(integrations.tenantId, tenantId))
+      .orderBy(desc(integrations.createdAt));
+  }
+
+  async createIntegration(integration: InsertIntegration): Promise<Integration> {
+    const [created] = await db.insert(integrations).values(integration).returning();
+    return created;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
