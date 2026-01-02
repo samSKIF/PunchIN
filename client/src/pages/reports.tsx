@@ -1,33 +1,31 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subWeeks, subMonths } from "date-fns";
+import { format, startOfWeek, endOfWeek } from "date-fns";
 import { 
   BarChart3, 
   Clock, 
   Users, 
   CheckCircle, 
   Tag,
-  ChevronDown,
-  Calendar,
   TrendingUp,
   TrendingDown
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { AdminHeader } from "@/components/admin-header";
 import { LoadingSpinner } from "@/components/loading-spinner";
+import { DateRangePicker } from "@/components/date-range-picker";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
 
 type ReportType = "overview" | "scheduled-vs-actual-hours" | "scheduled-vs-actual-clockins" | "on-time-arrival" | "labor-by-skill";
-type DatePreset = "this-week" | "last-week" | "this-month" | "last-month";
+type DatePreset = "this-week" | "last-week" | "this-month" | "last-month" | "custom";
+
+interface DateRange {
+  start: Date;
+  end: Date;
+}
 
 interface ReportData {
   scheduledHoursByDay: Record<string, number>;
@@ -71,36 +69,21 @@ const reportTypes = [
   { id: "labor-by-skill" as ReportType, label: "Labor By Skill", icon: Tag },
 ];
 
-const datePresets = [
-  { id: "this-week" as DatePreset, label: "This Week" },
-  { id: "last-week" as DatePreset, label: "Last Week" },
-  { id: "this-month" as DatePreset, label: "This Month" },
-  { id: "last-month" as DatePreset, label: "Last Month" },
-];
-
-function getDateRange(preset: DatePreset): { start: Date; end: Date } {
-  const now = new Date();
-  switch (preset) {
-    case "this-week":
-      return { start: startOfWeek(now, { weekStartsOn: 0 }), end: endOfWeek(now, { weekStartsOn: 0 }) };
-    case "last-week":
-      const lastWeek = subWeeks(now, 1);
-      return { start: startOfWeek(lastWeek, { weekStartsOn: 0 }), end: endOfWeek(lastWeek, { weekStartsOn: 0 }) };
-    case "this-month":
-      return { start: startOfMonth(now), end: endOfMonth(now) };
-    case "last-month":
-      const lastMonth = subMonths(now, 1);
-      return { start: startOfMonth(lastMonth), end: endOfMonth(lastMonth) };
-    default:
-      return { start: startOfWeek(now, { weekStartsOn: 0 }), end: endOfWeek(now, { weekStartsOn: 0 }) };
-  }
-}
-
 export default function ReportsPage() {
   const [activeReport, setActiveReport] = useState<ReportType>("overview");
   const [datePreset, setDatePreset] = useState<DatePreset>("this-week");
-  
-  const dateRange = useMemo(() => getDateRange(datePreset), [datePreset]);
+  const [dateRange, setDateRange] = useState<DateRange>(() => {
+    const now = new Date();
+    return { 
+      start: startOfWeek(now, { weekStartsOn: 0 }), 
+      end: endOfWeek(now, { weekStartsOn: 0 }) 
+    };
+  });
+
+  const handleDateRangeChange = (range: DateRange, preset: DatePreset) => {
+    setDateRange(range);
+    setDatePreset(preset);
+  };
   
   const { data: reportData, isLoading } = useQuery<ReportData>({
     queryKey: ["/api/reports/data", { startDate: dateRange.start.toISOString(), endDate: dateRange.end.toISOString() }],
@@ -133,8 +116,6 @@ export default function ReportsPage() {
     }));
   }, [reportData]);
 
-  const currentPresetLabel = datePresets.find(p => p.id === datePreset)?.label || "Select Range";
-
   const renderSidebar = () => (
     <div className="w-64 border-r bg-muted/30 p-4 space-y-1 shrink-0">
       <h3 className="font-semibold text-sm text-muted-foreground mb-3 px-2">REPORTS</h3>
@@ -155,29 +136,6 @@ export default function ReportsPage() {
         );
       })}
     </div>
-  );
-
-  const renderDatePicker = () => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="gap-2" data-testid="date-range-picker">
-          <Calendar className="h-4 w-4" />
-          {currentPresetLabel}
-          <ChevronDown className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {datePresets.map((preset) => (
-          <DropdownMenuItem
-            key={preset.id}
-            onClick={() => setDatePreset(preset.id)}
-            data-testid={`date-preset-${preset.id}`}
-          >
-            {preset.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 
   const renderOverview = () => (
@@ -606,7 +564,11 @@ export default function ReportsPage() {
         <main className="flex-1 p-6" data-testid="reports-main-content">
           <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <h1 className="text-2xl font-bold" data-testid="report-title">{activeReportLabel}</h1>
-            {renderDatePicker()}
+            <DateRangePicker 
+              value={dateRange}
+              onChange={handleDateRangeChange}
+              preset={datePreset}
+            />
           </div>
 
           {renderContent()}
