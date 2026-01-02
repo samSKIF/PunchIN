@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2 } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -104,7 +104,7 @@ interface EmployeeWithDept extends User {
 export default function TenantAdminDashboard() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { user, logout } = useAuth();
+  const { user, tenant, logout } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeWithDept | null>(null);
@@ -114,6 +114,8 @@ export default function TenantAdminDashboard() {
   const [newManagerPassword, setNewManagerPassword] = useState<string | null>(null);
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
   const [copiedCredential, setCopiedCredential] = useState(false);
+  const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
+  const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
   
   const isAdmin = user?.role === "tenant_admin";
 
@@ -292,6 +294,7 @@ export default function TenantAdminDashboard() {
     setNewEmployeePin(null);
     setNewManagerPassword(null);
     setCopiedCredential(false);
+    setUploadedFiles({});
     form.reset();
   };
 
@@ -300,6 +303,7 @@ export default function TenantAdminDashboard() {
     setSelectedEmployee(null);
     setRegeneratedPin(null);
     setCopiedCredential(false);
+    setUploadedFiles({});
     editForm.reset();
   };
 
@@ -348,8 +352,9 @@ export default function TenantAdminDashboard() {
         throw new Error("Failed to upload file");
       }
 
-      // Step 3: Set the persistent object path in the form
+      // Step 3: Set the persistent object path in the form AND track it separately
       formInstance.setValue(fieldName as any, objectPath);
+      setUploadedFiles(prev => ({ ...prev, [fieldName]: objectPath }));
       toast({
         title: "File uploaded",
         description: `${file.name} has been uploaded successfully.`,
@@ -393,6 +398,22 @@ export default function TenantAdminDashboard() {
     ...loc,
     clockedInCount: activeTimeEntries?.filter(e => e.locationId === loc.id).length || 0,
   })) || [];
+
+  const employeeLoginUrl = tenant?.companyCode 
+    ? `${window.location.origin}/login/${tenant.companyCode}`
+    : null;
+
+  const handleCopyLoginUrl = async () => {
+    if (employeeLoginUrl) {
+      await navigator.clipboard.writeText(employeeLoginUrl);
+      setCopiedLoginUrl(true);
+      toast({
+        title: "Link copied",
+        description: "Employee login link copied to clipboard.",
+      });
+      setTimeout(() => setCopiedLoginUrl(false), 2000);
+    }
+  };
 
   const renderEmployeeForm = (formInstance: typeof form | typeof editForm, isEdit: boolean) => {
     const role = isEdit ? watchedEditRole : watchedRole;
@@ -846,7 +867,14 @@ export default function TenantAdminDashboard() {
                     </DialogDescription>
                   </DialogHeader>
                   <Form {...form}>
-                    <form onSubmit={form.handleSubmit((data) => createEmployeeMutation.mutate(data))} className="space-y-4">
+                    <form onSubmit={form.handleSubmit((data) => {
+                      const mergedData = {
+                        ...data,
+                        profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
+                        identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
+                      };
+                      createEmployeeMutation.mutate(mergedData);
+                    })} className="space-y-4">
                       {renderEmployeeForm(form, false)}
                       <Button
                         type="submit"
@@ -1066,6 +1094,49 @@ export default function TenantAdminDashboard() {
           </Card>
         </div>
 
+        {employeeLoginUrl && (
+          <Card className="mb-8">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-900/30">
+                    <Link2 className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div>
+                    <CardDescription className="text-xs">Employee Login Link</CardDescription>
+                    <CardTitle className="text-base font-medium" data-testid="text-employee-login-url">
+                      {employeeLoginUrl}
+                    </CardTitle>
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCopyLoginUrl}
+                  data-testid="button-copy-login-url"
+                >
+                  {copiedLoginUrl ? (
+                    <>
+                      <Check className="h-4 w-4 mr-2" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 mr-2" />
+                      Copy Link
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <p className="text-xs text-muted-foreground">
+                Share this link with your employees so they can clock in without entering a company code
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         <div className="flex flex-col md:flex-row gap-4 mb-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -1226,7 +1297,14 @@ export default function TenantAdminDashboard() {
               <form
                 onSubmit={editForm.handleSubmit((data) => {
                   if (selectedEmployee) {
-                    updateEmployeeMutation.mutate({ ...data, id: selectedEmployee.id });
+                    // Merge in any newly uploaded files that might have been overwritten by form reset
+                    const mergedData = {
+                      ...data,
+                      id: selectedEmployee.id,
+                      profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
+                      identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
+                    };
+                    updateEmployeeMutation.mutate(mergedData);
                   }
                 })}
                 className="space-y-4"

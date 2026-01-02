@@ -137,3 +137,10 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Locations card showing employee count per location
   - Currently Working card with active/on-break breakdown
   - Live Time Tracking section showing clocked-in employees with status, duration, and location
+- Tenant-specific employee login URLs:
+  - URL format: /login/{COMPANY_CODE}
+  - Employees can access directly without entering company code
+  - Admin dashboard shows copyable employee login link
+  - Public API endpoint: GET /api/tenants/by-code/:companyCode
+- Fixed profile picture upload to use persistent cloud storage (Object Storage)
+- Auth context now includes tenant info for dashboard display

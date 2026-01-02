@@ -194,6 +194,27 @@ export async function registerRoutes(
 
   // ==================== TENANT ROUTES (Super Admin) ====================
 
+  // Get tenant info by company code (public - for employee login page)
+  app.get("/api/tenants/by-code/:companyCode", async (req, res) => {
+    try {
+      const { companyCode } = req.params;
+      const tenant = await storage.getTenantByCompanyCode(companyCode.toUpperCase());
+      
+      if (!tenant) {
+        return res.status(404).json({ error: "Company not found" });
+      }
+
+      // Only return public info
+      res.json({
+        id: tenant.id,
+        name: tenant.name,
+        companyCode: tenant.companyCode,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch company info" });
+    }
+  });
+
   // Get all tenants
   app.get("/api/tenants", requireRole("super_admin"), async (req, res) => {
     try {

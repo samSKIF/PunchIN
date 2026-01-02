@@ -1,10 +1,11 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import type { User } from "@shared/schema";
+import type { User, Tenant } from "@shared/schema";
 
 interface AuthContextType {
   user: User | null;
+  tenant: Tenant | null;
   isLoading: boolean;
-  login: (user: User) => void;
+  login: (user: User, tenant?: Tenant) => void;
   logout: () => void;
 }
 
@@ -12,6 +13,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [tenant, setTenant] = useState<Tenant | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -21,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (response.ok) {
           const data = await response.json();
           setUser(data.user);
+          setTenant(data.tenant || null);
         }
       } catch (error) {
         console.error("Session check failed:", error);
@@ -31,8 +34,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkSession();
   }, []);
 
-  const login = (user: User) => {
+  const login = (user: User, tenant?: Tenant) => {
     setUser(user);
+    if (tenant) setTenant(tenant);
   };
 
   const logout = async () => {
@@ -45,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, tenant, isLoading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
