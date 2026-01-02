@@ -972,7 +972,8 @@ export default function TenantAdminDashboard() {
                       {activeTimeEntries.filter(e => e.status === "clocked_in").map((entry) => (
                         <div
                           key={entry.id}
-                          className="flex items-center gap-3 px-6 py-3"
+                          className="flex items-center gap-3 px-6 py-3 cursor-pointer hover-elevate"
+                          onClick={() => setLocation(`/admin/employees/${entry.userId}`)}
                           data-testid={`row-active-entry-${entry.id}`}
                         >
                           <Avatar className="h-8 w-8">
@@ -1026,7 +1027,8 @@ export default function TenantAdminDashboard() {
                       {activeTimeEntries.filter(e => e.status === "on_break").map((entry) => (
                         <div
                           key={entry.id}
-                          className="flex items-center gap-3 px-6 py-3"
+                          className="flex items-center gap-3 px-6 py-3 cursor-pointer hover-elevate"
+                          onClick={() => setLocation(`/admin/employees/${entry.userId}`)}
                           data-testid={`row-break-entry-${entry.id}`}
                         >
                           <Avatar className="h-8 w-8">
@@ -1086,7 +1088,8 @@ export default function TenantAdminDashboard() {
                       }).map((employee) => (
                         <div
                           key={employee.id}
-                          className="flex items-center gap-3 px-6 py-3"
+                          className="flex items-center gap-3 px-6 py-3 cursor-pointer hover-elevate"
+                          onClick={() => setLocation(`/admin/employees/${employee.id}`)}
                           data-testid={`row-clocked-out-${employee.id}`}
                         >
                           <Avatar className="h-8 w-8">
