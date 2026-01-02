@@ -106,6 +106,24 @@ export const integrations = pgTable("integrations", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Skill roles table - defines skills/roles employees can have for scheduling
+export const skillRoles = pgTable("skill_roles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  color: text("color").default("#6366f1"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// User skill roles junction table - many-to-many relationship
+export const userSkillRoles = pgTable("user_skill_roles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  skillRoleId: varchar("skill_role_id").notNull().references(() => skillRoles.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -114,6 +132,7 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   integrations: many(integrations),
   locations: many(locations),
   departments: many(departments),
+  skillRoles: many(skillRoles),
 }));
 
 export const departmentsRelations = relations(departments, ({ one, many }) => ({
@@ -148,6 +167,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   }),
   timeEntries: many(timeEntries),
   schedules: many(schedules),
+  userSkillRoles: many(userSkillRoles),
 }));
 
 export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
@@ -187,6 +207,25 @@ export const integrationsRelations = relations(integrations, ({ one }) => ({
   }),
 }));
 
+export const skillRolesRelations = relations(skillRoles, ({ one, many }) => ({
+  tenant: one(tenants, {
+    fields: [skillRoles.tenantId],
+    references: [tenants.id],
+  }),
+  userSkillRoles: many(userSkillRoles),
+}));
+
+export const userSkillRolesRelations = relations(userSkillRoles, ({ one }) => ({
+  user: one(users, {
+    fields: [userSkillRoles.userId],
+    references: [users.id],
+  }),
+  skillRole: one(skillRoles, {
+    fields: [userSkillRoles.skillRoleId],
+    references: [skillRoles.id],
+  }),
+}));
+
 // Insert schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({
   id: true,
@@ -223,6 +262,16 @@ export const insertLocationSchema = createInsertSchema(locations).omit({
   createdAt: true,
 });
 
+export const insertSkillRoleSchema = createInsertSchema(skillRoles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertUserSkillRoleSchema = createInsertSchema(userSkillRoles).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
@@ -244,6 +293,12 @@ export type InsertIntegration = z.infer<typeof insertIntegrationSchema>;
 
 export type Location = typeof locations.$inferSelect;
 export type InsertLocation = z.infer<typeof insertLocationSchema>;
+
+export type SkillRole = typeof skillRoles.$inferSelect;
+export type InsertSkillRole = z.infer<typeof insertSkillRoleSchema>;
+
+export type UserSkillRole = typeof userSkillRoles.$inferSelect;
+export type InsertUserSkillRole = z.infer<typeof insertUserSkillRoleSchema>;
 
 // Auth types
 export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
