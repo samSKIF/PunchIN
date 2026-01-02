@@ -945,205 +945,219 @@ export default function TenantAdminDashboard() {
 
         {activeTab === "dashboard" && (
           <>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b">
-              <div>
-                <CardTitle className="text-base font-semibold">Currently Working</CardTitle>
-                <CardDescription className="text-xs mt-1">
-                  {stats.clockedIn + stats.onBreak} employees punched in
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800">
-                  <PlayCircle className="h-3 w-3 mr-1" />
-                  {stats.clockedIn} Active
-                </Badge>
-                <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
-                  <Coffee className="h-3 w-3 mr-1" />
-                  {stats.onBreak} Break
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              {activeTimeEntries && activeTimeEntries.filter(e => e.status === "clocked_in").length > 0 ? (
-                <div className="divide-y">
-                  {activeTimeEntries.filter(e => e.status === "clocked_in").slice(0, 5).map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex items-center gap-3 px-6 py-3"
-                      data-testid={`row-active-entry-${entry.id}`}
-                    >
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={entry.user.profilePictureUrl || undefined} />
-                        <AvatarFallback className="text-xs bg-primary/10 text-primary">
-                          {getInitials(entry.user.fullName)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-primary truncate">{entry.user.fullName}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {entry.location?.name || "No location"}
-                        </p>
-                      </div>
-                      <div className="text-right text-sm text-muted-foreground">
-                        {formatTime(entry.clockInTime)}
-                      </div>
-                      <div className="text-right min-w-[60px]">
-                        <p className="text-sm font-mono font-medium">
-                          {formatDuration(entry.clockInTime)}
-                        </p>
-                      </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+              <Card className="flex flex-col h-[400px]">
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30">
+                      <PlayCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="px-6 py-8 text-center text-sm text-muted-foreground">
-                  No employees currently clocked in
-                </div>
-              )}
-              {activeTimeEntries && activeTimeEntries.filter(e => e.status === "clocked_in").length > 5 && (
-                <div className="px-6 py-3 border-t text-center">
-                  <p className="text-xs text-muted-foreground">
-                    Displaying 1 to 5 of {activeTimeEntries.filter(e => e.status === "clocked_in").length} records
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b">
-              <div>
-                <CardTitle className="text-base font-semibold">On Break</CardTitle>
-                <CardDescription className="text-xs mt-1">
-                  Employees currently on break
-                </CardDescription>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              {activeTimeEntries && activeTimeEntries.filter(e => e.status === "on_break").length > 0 ? (
-                <div className="divide-y">
-                  {activeTimeEntries.filter(e => e.status === "on_break").slice(0, 5).map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex items-center gap-3 px-6 py-3"
-                      data-testid={`row-break-entry-${entry.id}`}
-                    >
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={entry.user.profilePictureUrl || undefined} />
-                        <AvatarFallback className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-                          {getInitials(entry.user.fullName)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-primary truncate">{entry.user.fullName}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {entry.location?.name || "No location"}
-                        </p>
-                      </div>
-                      <div className="text-right text-sm text-muted-foreground">
-                        Break started: {entry.breakStart ? formatTime(entry.breakStart) : "-"}
-                      </div>
-                      <div className="text-right min-w-[60px]">
-                        <p className="text-sm font-mono font-medium text-amber-600">
-                          {entry.breakStart ? formatDuration(entry.breakStart) : "-"}
-                        </p>
-                      </div>
+                    <div>
+                      <CardTitle className="text-base font-semibold">Currently Working</CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        {stats.clockedIn} employees clocked in
+                      </CardDescription>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="px-6 py-8 text-center text-sm text-muted-foreground">
-                  No employees currently on break
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+                  </div>
+                  <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800">
+                    {stats.clockedIn}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="p-0 flex-1 overflow-auto">
+                  {activeTimeEntries && activeTimeEntries.filter(e => e.status === "clocked_in").length > 0 ? (
+                    <div className="divide-y">
+                      {activeTimeEntries.filter(e => e.status === "clocked_in").map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center gap-3 px-6 py-3"
+                          data-testid={`row-active-entry-${entry.id}`}
+                        >
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src={entry.user.profilePictureUrl || undefined} />
+                            <AvatarFallback className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                              {getInitials(entry.user.fullName)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{entry.user.fullName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {entry.location?.name || "No location"}
+                            </p>
+                          </div>
+                          <div className="text-right min-w-[60px]">
+                            <p className="text-sm font-mono font-medium">
+                              {formatDuration(entry.clockInTime)}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="px-6 py-8 text-center text-sm text-muted-foreground h-full flex items-center justify-center">
+                      No employees currently clocked in
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <Card>
-            <CardHeader className="pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <Users className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                  <CardDescription className="text-xs">Total Employees</CardDescription>
-                  <CardTitle className="text-2xl font-bold" data-testid="stat-total-employees">
-                    {stats.total}
-                  </CardTitle>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <p className="text-xs text-muted-foreground">
-                {stats.active} active accounts
-              </p>
-            </CardContent>
-          </Card>
+              <Card className="flex flex-col h-[400px]">
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-900/30">
+                      <Coffee className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base font-semibold">On Break</CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        Employees currently on break
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+                    {stats.onBreak}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="p-0 flex-1 overflow-auto">
+                  {activeTimeEntries && activeTimeEntries.filter(e => e.status === "on_break").length > 0 ? (
+                    <div className="divide-y">
+                      {activeTimeEntries.filter(e => e.status === "on_break").map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center gap-3 px-6 py-3"
+                          data-testid={`row-break-entry-${entry.id}`}
+                        >
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src={entry.user.profilePictureUrl || undefined} />
+                            <AvatarFallback className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                              {getInitials(entry.user.fullName)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{entry.user.fullName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {entry.location?.name || "No location"}
+                            </p>
+                          </div>
+                          <div className="text-right min-w-[60px]">
+                            <p className="text-sm font-mono font-medium text-amber-600">
+                              {entry.breakStart ? formatDuration(entry.breakStart) : "-"}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="px-6 py-8 text-center text-sm text-muted-foreground h-full flex items-center justify-center">
+                      No employees currently on break
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
-          <Card>
-            <CardHeader className="pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30">
-                  <MapPin className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                </div>
-                <div>
-                  <CardDescription className="text-xs">Locations</CardDescription>
-                  <CardTitle className="text-2xl font-bold" data-testid="stat-locations">
+              <Card className="flex flex-col h-[400px]">
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">
+                      <LogOut className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base font-semibold">Clocked Out</CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        Employees not currently working
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-slate-600 border-slate-200 bg-slate-50 dark:bg-slate-800 dark:border-slate-700">
+                    {stats.total - stats.clockedIn - stats.onBreak}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="p-0 flex-1 overflow-auto">
+                  {employees && employees.filter(emp => {
+                    const isWorking = activeTimeEntries?.some(e => e.userId === emp.id && (e.status === "clocked_in" || e.status === "on_break"));
+                    return !isWorking && emp.isActive;
+                  }).length > 0 ? (
+                    <div className="divide-y">
+                      {employees.filter(emp => {
+                        const isWorking = activeTimeEntries?.some(e => e.userId === emp.id && (e.status === "clocked_in" || e.status === "on_break"));
+                        return !isWorking && emp.isActive;
+                      }).map((employee) => (
+                        <div
+                          key={employee.id}
+                          className="flex items-center gap-3 px-6 py-3"
+                          data-testid={`row-clocked-out-${employee.id}`}
+                        >
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src={employee.profilePictureUrl || undefined} />
+                            <AvatarFallback className="text-xs bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                              {getInitials(employee.fullName)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{employee.fullName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {employee.department?.name || "No department"}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="px-6 py-8 text-center text-sm text-muted-foreground h-full flex items-center justify-center">
+                      All active employees are working
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="flex flex-col h-[400px]">
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30">
+                      <MapPin className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base font-semibold">Locations</CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        Employees per location
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-blue-600 border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800">
                     {locations?.length || 0}
-                  </CardTitle>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <div className="space-y-1">
-                {locationStats.length > 0 ? (
-                  locationStats.slice(0, 2).map(loc => (
-                    <div key={loc.id} className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground truncate">{loc.name}</span>
-                      <span className="text-muted-foreground ml-2">
-                        {loc.clockedInCount} working
-                      </span>
+                  </Badge>
+                </CardHeader>
+                <CardContent className="p-0 flex-1 overflow-auto">
+                  {locationStats.length > 0 ? (
+                    <div className="divide-y">
+                      {locationStats.map((loc) => (
+                        <div
+                          key={loc.id}
+                          className="flex items-center gap-3 px-6 py-3"
+                          data-testid={`row-location-${loc.id}`}
+                        >
+                          <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
+                            <Building className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{loc.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {loc.clockedInCount} currently working
+                            </p>
+                          </div>
+                          <Badge variant="secondary" className="ml-2">
+                            {loc.clockedInCount}
+                          </Badge>
+                        </div>
+                      ))}
                     </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-muted-foreground">No locations configured</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30">
-                  <Clock className="h-5 w-5 text-green-600 dark:text-green-400" />
-                </div>
-                <div>
-                  <CardDescription className="text-xs">Currently Working</CardDescription>
-                  <CardTitle className="text-2xl font-bold" data-testid="stat-clocked-in">
-                    {stats.clockedIn + stats.onBreak}
-                  </CardTitle>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <div className="flex items-center gap-3 text-xs">
-                <span className="flex items-center gap-1 text-green-600">
-                  <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                  {stats.clockedIn} active
-                </span>
-                <span className="flex items-center gap-1 text-amber-600">
-                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  {stats.onBreak} on break
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+                  ) : (
+                    <div className="px-6 py-8 text-center text-sm text-muted-foreground h-full flex items-center justify-center">
+                      No locations configured
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </>
         )}
 
