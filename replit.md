@@ -153,3 +153,17 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - API endpoint GET /api/employees/:id/time-entries for historical data
   - Manager permission scope enforced for profile access
   - Clickable employee rows in dashboard navigate to profile
+- Skill Roles System:
+  - New database tables: skill_roles (tenant-scoped) and user_skill_roles (junction table)
+  - Many-to-many relationship allows employees to have multiple skill roles
+  - Skill Roles management page accessible via Settings > Skill Roles
+  - Create/edit/delete skill roles with custom colors
+  - Assign multiple skill roles to employees via employee edit form
+  - Skill roles displayed on employee profile page
+  - API endpoints:
+    - GET /api/skill-roles - List all skill roles for tenant
+    - POST /api/skill-roles - Create skill role (tenant_admin only)
+    - PATCH /api/skill-roles/:id - Update skill role (tenant_admin only)
+    - DELETE /api/skill-roles/:id - Delete skill role (tenant_admin only)
+    - GET /api/employees/:id/skill-roles - Get employee's skill roles
+    - PUT /api/employees/:id/skill-roles - Set employee's skill roles
