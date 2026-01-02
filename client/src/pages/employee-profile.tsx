@@ -86,7 +86,7 @@ function getStatusLabel(status: string): string {
 export default function EmployeeProfilePage() {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
-  const { user, tenant } = useAuth();
+  const { user, tenant, logout } = useAuth();
 
   const { data: employee, isLoading: isLoadingEmployee } = useQuery<EmployeeWithDepartment>({
     queryKey: ["/api/employees", id],
@@ -201,11 +201,13 @@ export default function EmployeeProfilePage() {
             >
               Employees
             </Button>
+          </nav>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" data-testid="nav-settings">
-                  <Settings className="h-4 w-4 mr-2" />
-                  Settings
+                <Button variant="ghost" size="icon" data-testid="nav-settings">
+                  <Settings className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -217,11 +219,12 @@ export default function EmployeeProfilePage() {
                   <MapPin className="h-4 w-4 mr-2" />
                   Locations
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { logout(); setLocation("/"); }} data-testid="button-logout">
+                  <LogOut className="h-4 w-4 mr-2" />
+                  Logout
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </nav>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
           </div>
         </div>
       </header>

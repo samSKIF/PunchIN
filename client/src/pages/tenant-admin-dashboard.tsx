@@ -775,24 +775,6 @@ export default function TenantAdminDashboard() {
             >
               Employees
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" data-testid="nav-settings">
-                  <Settings className="h-4 w-4 mr-2" />
-                  Settings
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
-                  <Building className="h-4 w-4 mr-2" />
-                  Departments
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
-                  <MapPin className="h-4 w-4 mr-2" />
-                  Locations
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </nav>
           <div className="flex items-center gap-2">
             {employeeLoginUrl && (
@@ -819,9 +801,27 @@ export default function TenantAdminDashboard() {
               {user?.fullName}
             </span>
             <ThemeToggle />
-            <Button variant="ghost" size="icon" onClick={handleLogout} data-testid="button-logout">
-              <LogOut className="h-5 w-5" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" data-testid="nav-settings">
+                  <Settings className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
+                  <Building className="h-4 w-4 mr-2" />
+                  Departments
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
+                  <MapPin className="h-4 w-4 mr-2" />
+                  Locations
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleLogout} data-testid="button-logout">
+                  <LogOut className="h-4 w-4 mr-2" />
+                  Logout
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>
