@@ -116,7 +116,6 @@ export default function TenantAdminDashboard() {
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
   const [copiedCredential, setCopiedCredential] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
-  const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
   const [activeTab, setActiveTab] = useState<"dashboard" | "employees">("dashboard");
   const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
   const [editFormTab, setEditFormTab] = useState<string>("role");
@@ -419,22 +418,6 @@ export default function TenantAdminDashboard() {
     ...loc,
     clockedInCount: activeTimeEntries?.filter(e => e.locationId === loc.id).length || 0,
   })) || [];
-
-  const employeeLoginUrl = tenant?.companyCode 
-    ? `${window.location.origin}/login/${tenant.companyCode}`
-    : null;
-
-  const handleCopyLoginUrl = async () => {
-    if (employeeLoginUrl) {
-      await navigator.clipboard.writeText(employeeLoginUrl);
-      setCopiedLoginUrl(true);
-      toast({
-        title: "Link copied",
-        description: "Employee login link copied to clipboard.",
-      });
-      setTimeout(() => setCopiedLoginUrl(false), 2000);
-    }
-  };
 
   const renderEmployeeForm = (formInstance: typeof form | typeof editForm, isEdit: boolean) => {
     const role = isEdit ? watchedEditRole : watchedRole;
@@ -814,7 +797,6 @@ export default function TenantAdminDashboard() {
       <AdminHeader
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        employeeLoginUrl={employeeLoginUrl}
       />
 
       <main className="max-w-7xl mx-auto px-4 py-8">

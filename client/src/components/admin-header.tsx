@@ -17,7 +17,6 @@ interface AdminHeaderProps {
   showBackButton?: boolean;
   pageTitle?: string;
   pageDescription?: string;
-  employeeLoginUrl?: string | null;
 }
 
 export function AdminHeader({
@@ -26,11 +25,14 @@ export function AdminHeader({
   showBackButton = false,
   pageTitle,
   pageDescription,
-  employeeLoginUrl,
 }: AdminHeaderProps) {
   const [, setLocation] = useLocation();
-  const { user, logout } = useAuth();
+  const { user, tenant, logout } = useAuth();
   const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
+  
+  const employeeLoginUrl = tenant?.companyCode 
+    ? `${window.location.origin}/login/${tenant.companyCode}`
+    : null;
 
   const handleLogout = () => {
     logout();
