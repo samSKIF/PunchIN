@@ -1,10 +1,11 @@
 import { 
-  tenants, users, timeEntries, schedules, integrations,
+  tenants, users, timeEntries, schedules, integrations, locations,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
   type TimeEntry, type InsertTimeEntry,
   type Schedule, type InsertSchedule,
   type Integration, type InsertIntegration,
+  type Location, type InsertLocation,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc } from "drizzle-orm";
@@ -38,6 +39,13 @@ export interface IStorage {
   // Integration operations
   getIntegrationsByTenant(tenantId: string): Promise<Integration[]>;
   createIntegration(integration: InsertIntegration): Promise<Integration>;
+
+  // Location operations
+  getLocationsByTenant(tenantId: string): Promise<Location[]>;
+  getLocation(id: string): Promise<Location | undefined>;
+  createLocation(location: InsertLocation): Promise<Location>;
+  updateLocation(id: string, location: Partial<InsertLocation>): Promise<Location | undefined>;
+  deleteLocation(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -161,6 +169,33 @@ export class DatabaseStorage implements IStorage {
   async createIntegration(integration: InsertIntegration): Promise<Integration> {
     const [created] = await db.insert(integrations).values(integration).returning();
     return created;
+  }
+
+  // Location operations
+  async getLocationsByTenant(tenantId: string): Promise<Location[]> {
+    return db.select().from(locations)
+      .where(eq(locations.tenantId, tenantId))
+      .orderBy(desc(locations.createdAt));
+  }
+
+  async getLocation(id: string): Promise<Location | undefined> {
+    const [location] = await db.select().from(locations).where(eq(locations.id, id));
+    return location || undefined;
+  }
+
+  async createLocation(location: InsertLocation): Promise<Location> {
+    const [created] = await db.insert(locations).values(location).returning();
+    return created;
+  }
+
+  async updateLocation(id: string, location: Partial<InsertLocation>): Promise<Location | undefined> {
+    const [updated] = await db.update(locations).set(location).where(eq(locations.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async deleteLocation(id: string): Promise<boolean> {
+    const result = await db.delete(locations).where(eq(locations.id, id));
+    return true;
   }
 }
 

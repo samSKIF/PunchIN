@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, pgEnum, doublePrecision, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -41,6 +41,9 @@ export const timeEntries = pgTable("time_entries", {
   breakStart: timestamp("break_start"),
   breakEnd: timestamp("break_end"),
   status: timeEntryStatusEnum("status").notNull().default("clocked_in"),
+  punchInLat: doublePrecision("punch_in_lat"),
+  punchInLong: doublePrecision("punch_in_long"),
+  locationId: varchar("location_id").references(() => locations.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -51,8 +54,20 @@ export const schedules = pgTable("schedules", {
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   startTime: timestamp("start_time").notNull(),
   endTime: timestamp("end_time").notNull(),
-  locationId: varchar("location_id"),
+  locationId: varchar("location_id").references(() => locations.id),
   notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Locations table - for geofencing
+export const locations = pgTable("locations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  address: text("address"),
+  latitude: doublePrecision("latitude").notNull(),
+  longitude: doublePrecision("longitude").notNull(),
+  radius: integer("radius").notNull().default(50),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -72,6 +87,16 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   timeEntries: many(timeEntries),
   schedules: many(schedules),
   integrations: many(integrations),
+  locations: many(locations),
+}));
+
+export const locationsRelations = relations(locations, ({ one, many }) => ({
+  tenant: one(tenants, {
+    fields: [locations.tenantId],
+    references: [tenants.id],
+  }),
+  schedules: many(schedules),
+  timeEntries: many(timeEntries),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -92,6 +117,10 @@ export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
     fields: [timeEntries.userId],
     references: [users.id],
   }),
+  location: one(locations, {
+    fields: [timeEntries.locationId],
+    references: [locations.id],
+  }),
 }));
 
 export const schedulesRelations = relations(schedules, ({ one }) => ({
@@ -102,6 +131,10 @@ export const schedulesRelations = relations(schedules, ({ one }) => ({
   user: one(users, {
     fields: [schedules.userId],
     references: [users.id],
+  }),
+  location: one(locations, {
+    fields: [schedules.locationId],
+    references: [locations.id],
   }),
 }));
 
@@ -138,6 +171,11 @@ export const insertIntegrationSchema = createInsertSchema(integrations).omit({
   createdAt: true,
 });
 
+export const insertLocationSchema = createInsertSchema(locations).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
@@ -153,6 +191,9 @@ export type InsertSchedule = z.infer<typeof insertScheduleSchema>;
 
 export type Integration = typeof integrations.$inferSelect;
 export type InsertIntegration = z.infer<typeof insertIntegrationSchema>;
+
+export type Location = typeof locations.$inferSelect;
+export type InsertLocation = z.infer<typeof insertLocationSchema>;
 
 // Auth types
 export type UserRole = "super_admin" | "tenant_admin" | "employee";
