@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { MapContainer, TileLayer, Marker, Circle, useMapEvents, useMap } from "react-leaflet";
 import { LatLng, Icon, Map as LeafletMap } from "leaflet";
-import { MapPin, Plus, Trash2, ArrowLeft, Save, Search, Loader2 } from "lucide-react";
+import { MapPin, Plus, Trash2, ArrowLeft, Save, Search, Loader2, Pencil } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -155,6 +155,7 @@ export default function LocationsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingLocation, setEditingLocation] = useState<Location | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [mapCenter, setMapCenter] = useState<[number, number]>([40.7128, -74.006]);
   const [dialogMapCenter, setDialogMapCenter] = useState<[number, number]>([40.7128, -74.006]);
@@ -200,6 +201,28 @@ export default function LocationsPage() {
       toast({
         title: "Error",
         description: "Failed to create location. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateLocationMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: CreateLocationForm }) => {
+      const response = await apiRequest("PATCH", `/api/locations/${id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/locations"] });
+      toast({
+        title: "Location updated",
+        description: "The location has been updated.",
+      });
+      handleCloseDialog();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update location. Please try again.",
         variant: "destructive",
       });
     },
@@ -251,14 +274,33 @@ export default function LocationsPage() {
     form.setValue("address", address.split(",").slice(0, 3).join(","));
   };
 
+  const handleEditLocation = (location: Location) => {
+    setEditingLocation(location);
+    setSelectedPosition({ lat: location.latitude, lng: location.longitude });
+    setDialogMapCenter([location.latitude, location.longitude]);
+    form.reset({
+      name: location.name,
+      address: location.address || "",
+      latitude: location.latitude,
+      longitude: location.longitude,
+      radius: location.radius,
+    });
+    setIsDialogOpen(true);
+  };
+
   const handleCloseDialog = () => {
     setIsDialogOpen(false);
+    setEditingLocation(null);
     setSelectedPosition(null);
     form.reset();
   };
 
   const onSubmit = (data: CreateLocationForm) => {
-    createLocationMutation.mutate(data);
+    if (editingLocation) {
+      updateLocationMutation.mutate({ id: editingLocation.id, data });
+    } else {
+      createLocationMutation.mutate(data);
+    }
   };
 
   return (
@@ -298,7 +340,7 @@ export default function LocationsPage() {
                 </DialogTrigger>
                 <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                   <DialogHeader>
-                    <DialogTitle>Add Work Location</DialogTitle>
+                    <DialogTitle>{editingLocation ? "Edit Location" : "Add Work Location"}</DialogTitle>
                     <DialogDescription>
                       Search for an address or click on the map to set the location
                     </DialogDescription>
@@ -401,15 +443,15 @@ export default function LocationsPage() {
                         </Button>
                         <Button 
                           type="submit" 
-                          disabled={!selectedPosition || createLocationMutation.isPending}
+                          disabled={!selectedPosition || createLocationMutation.isPending || updateLocationMutation.isPending}
                           data-testid="button-save-location"
                         >
-                          {createLocationMutation.isPending ? (
+                          {(createLocationMutation.isPending || updateLocationMutation.isPending) ? (
                             <LoadingSpinner className="h-4 w-4 mr-2" />
                           ) : (
                             <Save className="h-4 w-4 mr-2" />
                           )}
-                          Save Location
+                          {editingLocation ? "Update Location" : "Save Location"}
                         </Button>
                       </DialogFooter>
                     </form>
@@ -447,14 +489,24 @@ export default function LocationsPage() {
                         </TableCell>
                         <TableCell className="text-center">{location.radius}m</TableCell>
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => deleteLocationMutation.mutate(location.id)}
-                            data-testid={`button-delete-location-${location.id}`}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleEditLocation(location)}
+                              data-testid={`button-edit-location-${location.id}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => deleteLocationMutation.mutate(location.id)}
+                              data-testid={`button-delete-location-${location.id}`}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
