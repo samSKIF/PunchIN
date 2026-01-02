@@ -7,6 +7,8 @@ import { z } from "zod";
 export const userRoleEnum = pgEnum("user_role", ["super_admin", "tenant_admin", "manager", "employee"]);
 export const subscriptionStatusEnum = pgEnum("subscription_status", ["active", "trial", "suspended", "cancelled"]);
 export const timeEntryStatusEnum = pgEnum("time_entry_status", ["clocked_in", "on_break", "clocked_out"]);
+export const identityDocumentTypeEnum = pgEnum("identity_document_type", ["PASSPORT", "NATIONAL_ID", "OTHER"]);
+export const managerViewScopeEnum = pgEnum("manager_view_scope", ["OWN_TEAM", "ALL_EMPLOYEES"]);
 
 // Tenants table - represents companies using the SaaS
 export const tenants = pgTable("tenants", {
@@ -45,6 +47,12 @@ export const users = pgTable("users", {
   overtimeAllowed: boolean("overtime_allowed").notNull().default(false),
   canEditOwnTimesheets: boolean("can_edit_own_timesheets").notNull().default(false),
   canManageSchedules: boolean("can_manage_schedules").notNull().default(false),
+  hiringDate: timestamp("hiring_date"),
+  profilePictureUrl: text("profile_picture_url"),
+  identityDocumentType: identityDocumentTypeEnum("identity_document_type"),
+  identityDocumentNumber: text("identity_document_number"),
+  identityDocumentUrl: text("identity_document_url"),
+  managerViewScope: managerViewScopeEnum("manager_view_scope").default("OWN_TEAM"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -241,6 +249,8 @@ export type InsertLocation = z.infer<typeof insertLocationSchema>;
 export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
 export type SubscriptionStatus = "active" | "trial" | "suspended" | "cancelled";
 export type TimeEntryStatus = "clocked_in" | "on_break" | "clocked_out";
+export type IdentityDocumentType = "PASSPORT" | "NATIONAL_ID" | "OTHER";
+export type ManagerViewScope = "OWN_TEAM" | "ALL_EMPLOYEES";
 
 // Login request schemas
 // Admin/Manager login uses globally unique email + password
