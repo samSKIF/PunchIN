@@ -804,7 +804,17 @@ export async function registerRoutes(
         return res.status(400).json({ error: "User not found" });
       }
 
-      const { latitude, longitude, locationId } = req.body;
+      const { latitude, longitude } = req.body;
+
+      // Get tenant locations and determine which location to use
+      const tenantLocations = await storage.getLocationsByTenant(user.tenantId);
+      let assignedLocationId: string | null = null;
+      
+      if (tenantLocations.length === 1) {
+        // Only one location exists - automatically assign it to all employees
+        assignedLocationId = tenantLocations[0].id;
+      }
+      // For multiple locations, assignment will come from scheduler (future feature)
 
       const entry = await storage.createTimeEntry({
         tenantId: user.tenantId,
@@ -813,7 +823,7 @@ export async function registerRoutes(
         clockInTime: new Date(),
         punchInLat: latitude ? parseFloat(latitude) : null,
         punchInLong: longitude ? parseFloat(longitude) : null,
-        locationId: locationId || null,
+        locationId: assignedLocationId,
       });
 
       res.status(201).json(entry);

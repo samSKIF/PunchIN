@@ -128,3 +128,5 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
 - Added file upload fields for profile pictures and ID document scans
 - Added department filter on employee list page
 - Case-insensitive username lookup for employee login
+- Role-based UI: Managers can view but not add/edit/delete employees, locations, departments
+- Auto location assignment: When only one location is configured, all employees are automatically assigned to it for clock-in. Multiple locations require scheduler-based assignment (future feature)
