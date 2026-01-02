@@ -688,7 +688,7 @@ export default function EmployeeProfilePage() {
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center gap-2">
                     <Tag className="h-5 w-5" />
-                    Skill Roles
+                    Skills
                   </CardTitle>
                   <CardDescription>
                     Assigned skills for scheduling
@@ -696,20 +696,28 @@ export default function EmployeeProfilePage() {
                 </CardHeader>
                 <CardContent>
                   {employeeSkillRoles && employeeSkillRoles.length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                       {employeeSkillRoles.map((role) => (
-                        <Badge
+                        <div
                           key={role.id}
-                          style={{ backgroundColor: role.color || "#6366f1" }}
-                          className="text-white"
-                          data-testid={`badge-skill-${role.id}`}
+                          className="flex items-center gap-3 p-3 rounded-md border bg-card"
+                          data-testid={`skill-card-${role.id}`}
                         >
-                          {role.name}
-                        </Badge>
+                          <div 
+                            className="w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0"
+                            style={{ backgroundColor: role.color || "#6366f1" }}
+                          >
+                            <Tag className="h-5 w-5 text-white" />
+                          </div>
+                          <span className="font-medium text-sm truncate">{role.name}</span>
+                        </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">No skills assigned</p>
+                    <div className="text-center py-6 text-muted-foreground">
+                      <Tag className="h-10 w-10 mx-auto mb-3 opacity-40" />
+                      <p className="text-sm">No skills assigned</p>
+                    </div>
                   )}
                 </CardContent>
               </Card>
