@@ -891,8 +891,8 @@ export async function registerRoutes(
 
   // ==================== LOCATION ROUTES (Tenant Admin + Manager View) ====================
 
-  // Get all locations for tenant (managers can view, admins can edit)
-  app.get("/api/locations", requireRole("tenant_admin", "manager"), async (req, res) => {
+  // Get all locations for tenant (employees need this for clock-in, managers can view, admins can edit)
+  app.get("/api/locations", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
