@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Clock, Shield, Users } from "lucide-react";
+import { Clock, Shield, Users, Building } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -16,15 +16,23 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest } from "@/lib/queryClient";
 
 const adminLoginSchema = z.object({
+  companyCode: z.string().min(1, "Company code is required"),
+  username: z.string().min(1, "Username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
+const superAdminLoginSchema = z.object({
   username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),
 });
 
 const employeeLoginSchema = z.object({
+  companyCode: z.string().min(1, "Company code is required"),
   username: z.string().min(1, "Username is required"),
 });
 
 type AdminLoginForm = z.infer<typeof adminLoginSchema>;
+type SuperAdminLoginForm = z.infer<typeof superAdminLoginSchema>;
 type EmployeeLoginForm = z.infer<typeof employeeLoginSchema>;
 
 export default function LoginPage() {
@@ -34,10 +42,20 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [employeePin, setEmployeePin] = useState("");
   const [showPinPad, setShowPinPad] = useState(false);
-  const [employeeUsername, setEmployeeUsername] = useState("");
+  const [employeeData, setEmployeeData] = useState<{ companyCode: string; username: string }>({ companyCode: "", username: "" });
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   const adminForm = useForm<AdminLoginForm>({
     resolver: zodResolver(adminLoginSchema),
+    defaultValues: {
+      companyCode: "",
+      username: "",
+      password: "",
+    },
+  });
+
+  const superAdminForm = useForm<SuperAdminLoginForm>({
+    resolver: zodResolver(superAdminLoginSchema),
     defaultValues: {
       username: "",
       password: "",
@@ -47,6 +65,7 @@ export default function LoginPage() {
   const employeeForm = useForm<EmployeeLoginForm>({
     resolver: zodResolver(employeeLoginSchema),
     defaultValues: {
+      companyCode: "",
       username: "",
     },
   });
@@ -61,12 +80,28 @@ export default function LoginPage() {
         title: "Welcome back!",
         description: "You have successfully logged in.",
       });
-      // Use window.location for full page reload to ensure session is checked
-      if (result.user.role === "super_admin") {
-        window.location.href = "/super-admin";
-      } else {
-        window.location.href = "/admin";
-      }
+      window.location.href = "/admin";
+    } catch (error) {
+      toast({
+        title: "Login failed",
+        description: "Invalid company code, username or password. Please try again.",
+        variant: "destructive",
+      });
+      setIsLoading(false);
+    }
+  };
+
+  const handleSuperAdminLogin = async (data: SuperAdminLoginForm) => {
+    setIsLoading(true);
+    try {
+      const response = await apiRequest("POST", "/api/auth/login/super-admin", data);
+      const result = await response.json();
+      login(result.user);
+      toast({
+        title: "Welcome back!",
+        description: "You have successfully logged in.",
+      });
+      window.location.href = "/super-admin";
     } catch (error) {
       toast({
         title: "Login failed",
@@ -78,7 +113,7 @@ export default function LoginPage() {
   };
 
   const handleEmployeeUsernameSubmit = async (data: EmployeeLoginForm) => {
-    setEmployeeUsername(data.username);
+    setEmployeeData({ companyCode: data.companyCode, username: data.username });
     setShowPinPad(true);
   };
 
@@ -86,7 +121,8 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       const response = await apiRequest("POST", "/api/auth/login/employee", {
-        username: employeeUsername,
+        companyCode: employeeData.companyCode,
+        username: employeeData.username,
         pin: employeePin,
       });
       const result = await response.json();
@@ -95,12 +131,11 @@ export default function LoginPage() {
         title: "Welcome!",
         description: "You have successfully logged in.",
       });
-      // Use window.location for full page reload to ensure session is checked
       window.location.href = "/punch";
     } catch (error) {
       toast({
         title: "Login failed",
-        description: "Invalid username or PIN. Please try again.",
+        description: "Invalid company code, username or PIN. Please try again.",
         variant: "destructive",
       });
       setEmployeePin("");
@@ -135,7 +170,7 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="admin" className="w-full">
-              <TabsList className="grid w-full grid-cols-2 mb-6">
+              <TabsList className="grid w-full grid-cols-3 mb-6">
                 <TabsTrigger value="admin" data-testid="tab-admin-login">
                   <Shield className="h-4 w-4 mr-2" />
                   Admin
@@ -144,11 +179,32 @@ export default function LoginPage() {
                   <Users className="h-4 w-4 mr-2" />
                   Employee
                 </TabsTrigger>
+                <TabsTrigger value="super" data-testid="tab-super-login">
+                  <Building className="h-4 w-4 mr-2" />
+                  Super
+                </TabsTrigger>
               </TabsList>
 
               <TabsContent value="admin">
                 <Form {...adminForm}>
                   <form onSubmit={adminForm.handleSubmit(handleAdminLogin)} className="space-y-4">
+                    <FormField
+                      control={adminForm.control}
+                      name="companyCode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Company Code</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="Enter your company code"
+                              {...field}
+                              data-testid="input-admin-company-code"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
                     <FormField
                       control={adminForm.control}
                       name="username"
@@ -202,6 +258,23 @@ export default function LoginPage() {
                     <form onSubmit={employeeForm.handleSubmit(handleEmployeeUsernameSubmit)} className="space-y-4">
                       <FormField
                         control={employeeForm.control}
+                        name="companyCode"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Company Code</FormLabel>
+                            <FormControl>
+                              <Input
+                                placeholder="Enter your company code"
+                                {...field}
+                                data-testid="input-employee-company-code"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={employeeForm.control}
                         name="username"
                         render={({ field }) => (
                           <FormItem>
@@ -230,7 +303,10 @@ export default function LoginPage() {
                   <div className="space-y-4">
                     <div className="text-center mb-4">
                       <p className="text-sm text-muted-foreground">
-                        Signing in as <span className="font-semibold">{employeeUsername}</span>
+                        Signing in as <span className="font-semibold">{employeeData.username}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Company: {employeeData.companyCode}
                       </p>
                     </div>
                     <PinPad
@@ -249,6 +325,56 @@ export default function LoginPage() {
                     </Button>
                   </div>
                 )}
+              </TabsContent>
+
+              <TabsContent value="super">
+                <Form {...superAdminForm}>
+                  <form onSubmit={superAdminForm.handleSubmit(handleSuperAdminLogin)} className="space-y-4">
+                    <FormField
+                      control={superAdminForm.control}
+                      name="username"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Username</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="Enter super admin username"
+                              {...field}
+                              data-testid="input-super-username"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={superAdminForm.control}
+                      name="password"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Password</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="password"
+                              placeholder="Enter password"
+                              {...field}
+                              data-testid="input-super-password"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={isLoading}
+                      data-testid="button-super-login"
+                    >
+                      {isLoading ? "Signing in..." : "Sign In as Super Admin"}
+                    </Button>
+                  </form>
+                </Form>
               </TabsContent>
             </Tabs>
           </CardContent>

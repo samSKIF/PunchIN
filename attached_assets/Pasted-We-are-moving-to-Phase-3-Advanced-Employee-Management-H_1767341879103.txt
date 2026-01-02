@@ -1,0 +1,33 @@
+We are moving to **Phase 3: Advanced Employee Management & Hierarchy**. Before we build the Scheduler, we need to update the User architecture to support compliance rules, hierarchy, and custom job titles.
+
+**1. Database Schema Refinement (Crucial):**
+Please update the `User` table and create new tables as follows:
+
+* **New Table: `Departments`** (Teams)
+    * Fields: `id`, `tenant_id`, `name` (e.g., "Kitchen", "Front Desk"), `manager_id` (User ID of the department head).
+* **Update `User` Table (Add these fields):**
+    * `username` (String, Unique per tenant) -> For login without email.
+    * `job_title` (String) -> To store custom titles like "Supervisor", "Crew", "Staff".
+    * `department_id` (FK) -> Link user to a team.
+    * `hourly_rate` (Float) -> For future payroll.
+    * `max_weekly_hours` (Float, Default 40.0) -> For compliance warnings.
+    * `can_edit_own_timesheets` (Boolean, Default False).
+    * `role` -> Ensure we have 3 system levels: `SUPER_ADMIN` (SaaS), `TENANT_ADMIN` (Company Owner), `MANAGER` (Department Lead), `EMPLOYEE`.
+
+**2. Authentication Update:**
+* Update the Login Logic to allow login with `Tenant ID` + `Username` + `Password/PIN`.
+* (Since usernames might not be globally unique, the login form needs a field for "Company Code" or "Tenant ID" so the system knows which "John Doe" is logging in).
+
+**3. UI Feature: The "Smart" Employee Profile:**
+* Update the Tenant Admin's "Add/Edit Employee" form to include these new sections (inspired by standard HR apps):
+    * **Identity:** Name, Username, Password, PIN.
+    * **Work Role:** Dropdown for Department, Input for Job Title (e.g., "Supervisor").
+    * **Rules & Limits:** Input for "Max Weekly Hours" and Checkbox for "Overtime Allowed".
+    * **Permissions:** Checkbox for "Can manage schedules?" (If checked, they get the MANAGER system role).
+
+**4. UI Feature: Department Management:**
+* Create a simple "Departments" tab for Tenant Admins.
+* Allow creating a Department (e.g., "Sales") and assigning a Manager to it.
+
+**Development Note:**
+Ensure that when a `MANAGER` logs in, they can *only* see and schedule employees who are in their assigned `department_id`. Admin sees everyone.

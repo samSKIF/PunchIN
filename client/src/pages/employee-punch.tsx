@@ -60,13 +60,13 @@ function MapBoundsHandler({
 }: { 
   employeeLat: number; 
   employeeLng: number; 
-  locationLat?: number; 
-  locationLng?: number;
+  locationLat?: number | null; 
+  locationLng?: number | null;
 }) {
   const map = useMap();
   
   useEffect(() => {
-    if (locationLat !== undefined && locationLng !== undefined) {
+    if (locationLat !== null && locationLat !== undefined && locationLng !== null && locationLng !== undefined) {
       const bounds = new LatLngBounds(
         [Math.min(employeeLat, locationLat) - 0.002, Math.min(employeeLng, locationLng) - 0.002],
         [Math.max(employeeLat, locationLat) + 0.002, Math.max(employeeLng, locationLng) + 0.002]

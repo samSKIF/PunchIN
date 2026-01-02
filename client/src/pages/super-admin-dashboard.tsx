@@ -22,6 +22,7 @@ import type { Tenant, SubscriptionStatus } from "@shared/schema";
 
 const createTenantSchema = z.object({
   name: z.string().min(1, "Company name is required"),
+  companyCode: z.string().min(2, "Company code must be at least 2 characters").max(20, "Company code must be at most 20 characters").regex(/^[A-Za-z0-9]+$/, "Company code can only contain letters and numbers"),
   subscriptionStatus: z.enum(["active", "trial", "suspended", "cancelled"]),
   adminUsername: z.string().min(3, "Admin username must be at least 3 characters"),
   adminPassword: z.string().min(6, "Admin password must be at least 6 characters"),
@@ -68,6 +69,7 @@ export default function SuperAdminDashboard() {
     resolver: zodResolver(createTenantSchema),
     defaultValues: {
       name: "",
+      companyCode: "",
       subscriptionStatus: "trial",
       adminUsername: "",
       adminPassword: "",
@@ -145,6 +147,25 @@ export default function SuperAdminDashboard() {
                         <FormControl>
                           <Input placeholder="Acme Inc." {...field} data-testid="input-tenant-name" />
                         </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="companyCode"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Company Code</FormLabel>
+                        <FormControl>
+                          <Input 
+                            placeholder="ACME" 
+                            {...field} 
+                            onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                            data-testid="input-company-code" 
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground">Used for employee login (letters and numbers only)</p>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -285,7 +306,7 @@ export default function SuperAdminDashboard() {
                           {tenant.name}
                         </CardTitle>
                         <CardDescription className="text-xs">
-                          Created {new Date(tenant.createdAt).toLocaleDateString()}
+                          Code: <span className="font-mono font-semibold">{tenant.companyCode}</span> | Created {new Date(tenant.createdAt).toLocaleDateString()}
                         </CardDescription>
                       </div>
                     </div>

@@ -1,28 +1,41 @@
 import { 
-  tenants, users, timeEntries, schedules, integrations, locations,
+  tenants, users, timeEntries, schedules, integrations, locations, departments,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
   type TimeEntry, type InsertTimeEntry,
   type Schedule, type InsertSchedule,
   type Integration, type InsertIntegration,
   type Location, type InsertLocation,
+  type Department, type InsertDepartment,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, or, inArray } from "drizzle-orm";
 
 export interface IStorage {
   // Tenant operations
   getAllTenants(): Promise<Tenant[]>;
   getTenant(id: string): Promise<Tenant | undefined>;
+  getTenantByCompanyCode(companyCode: string): Promise<Tenant | undefined>;
   createTenant(tenant: InsertTenant): Promise<Tenant>;
   updateTenant(id: string, tenant: Partial<InsertTenant>): Promise<Tenant | undefined>;
+
+  // Department operations
+  getDepartmentsByTenant(tenantId: string): Promise<Department[]>;
+  getDepartment(id: string): Promise<Department | undefined>;
+  createDepartment(department: InsertDepartment): Promise<Department>;
+  updateDepartment(id: string, department: Partial<InsertDepartment>): Promise<Department | undefined>;
+  deleteDepartment(id: string): Promise<boolean>;
 
   // User operations
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByTenantAndUsername(tenantId: string, username: string): Promise<User | undefined>;
   getUsersByTenant(tenantId: string): Promise<User[]>;
+  getUsersByDepartment(departmentId: string): Promise<User[]>;
+  getManagersAndEmployeesByTenant(tenantId: string): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, user: Partial<InsertUser>): Promise<User | undefined>;
+  deleteUser(id: string): Promise<boolean>;
 
   // Time entry operations
   getTimeEntry(id: string): Promise<TimeEntry | undefined>;
@@ -59,14 +72,53 @@ export class DatabaseStorage implements IStorage {
     return tenant || undefined;
   }
 
+  async getTenantByCompanyCode(companyCode: string): Promise<Tenant | undefined> {
+    const [tenant] = await db.select().from(tenants).where(eq(tenants.companyCode, companyCode.toUpperCase()));
+    return tenant || undefined;
+  }
+
   async createTenant(tenant: InsertTenant): Promise<Tenant> {
-    const [created] = await db.insert(tenants).values(tenant).returning();
+    const [created] = await db.insert(tenants).values({
+      ...tenant,
+      companyCode: tenant.companyCode.toUpperCase(),
+    }).returning();
     return created;
   }
 
   async updateTenant(id: string, tenant: Partial<InsertTenant>): Promise<Tenant | undefined> {
-    const [updated] = await db.update(tenants).set(tenant).where(eq(tenants.id, id)).returning();
+    const updateData = { ...tenant };
+    if (updateData.companyCode) {
+      updateData.companyCode = updateData.companyCode.toUpperCase();
+    }
+    const [updated] = await db.update(tenants).set(updateData).where(eq(tenants.id, id)).returning();
     return updated || undefined;
+  }
+
+  // Department operations
+  async getDepartmentsByTenant(tenantId: string): Promise<Department[]> {
+    return db.select().from(departments)
+      .where(eq(departments.tenantId, tenantId))
+      .orderBy(desc(departments.createdAt));
+  }
+
+  async getDepartment(id: string): Promise<Department | undefined> {
+    const [department] = await db.select().from(departments).where(eq(departments.id, id));
+    return department || undefined;
+  }
+
+  async createDepartment(department: InsertDepartment): Promise<Department> {
+    const [created] = await db.insert(departments).values(department).returning();
+    return created;
+  }
+
+  async updateDepartment(id: string, department: Partial<InsertDepartment>): Promise<Department | undefined> {
+    const [updated] = await db.update(departments).set(department).where(eq(departments.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async deleteDepartment(id: string): Promise<boolean> {
+    await db.delete(departments).where(eq(departments.id, id));
+    return true;
   }
 
   // User operations
@@ -80,9 +132,34 @@ export class DatabaseStorage implements IStorage {
     return user || undefined;
   }
 
+  async getUserByTenantAndUsername(tenantId: string, username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(
+      and(eq(users.tenantId, tenantId), eq(users.username, username))
+    );
+    return user || undefined;
+  }
+
   async getUsersByTenant(tenantId: string): Promise<User[]> {
     return db.select().from(users).where(
-      and(eq(users.tenantId, tenantId), eq(users.role, "employee"))
+      and(
+        eq(users.tenantId, tenantId),
+        or(eq(users.role, "employee"), eq(users.role, "manager"))
+      )
+    ).orderBy(desc(users.createdAt));
+  }
+
+  async getUsersByDepartment(departmentId: string): Promise<User[]> {
+    return db.select().from(users)
+      .where(eq(users.departmentId, departmentId))
+      .orderBy(desc(users.createdAt));
+  }
+
+  async getManagersAndEmployeesByTenant(tenantId: string): Promise<User[]> {
+    return db.select().from(users).where(
+      and(
+        eq(users.tenantId, tenantId),
+        or(eq(users.role, "employee"), eq(users.role, "manager"))
+      )
     ).orderBy(desc(users.createdAt));
   }
 
@@ -94,6 +171,11 @@ export class DatabaseStorage implements IStorage {
   async updateUser(id: string, user: Partial<InsertUser>): Promise<User | undefined> {
     const [updated] = await db.update(users).set(user).where(eq(users.id, id)).returning();
     return updated || undefined;
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    await db.delete(users).where(eq(users.id, id));
+    return true;
   }
 
   // Time entry operations
@@ -194,7 +276,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteLocation(id: string): Promise<boolean> {
-    const result = await db.delete(locations).where(eq(locations.id, id));
+    await db.delete(locations).where(eq(locations.id, id));
     return true;
   }
 }

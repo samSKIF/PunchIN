@@ -9,6 +9,7 @@ import LoginPage from "@/pages/login";
 import SuperAdminDashboard from "@/pages/super-admin-dashboard";
 import TenantAdminDashboard from "@/pages/tenant-admin-dashboard";
 import LocationsPage from "@/pages/locations";
+import DepartmentsPage from "@/pages/departments";
 import EmployeePunchPage from "@/pages/employee-punch";
 import NotFound from "@/pages/not-found";
 
@@ -62,6 +63,14 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={LocationsPage} 
+            allowedRoles={["tenant_admin"]} 
+          />
+        )}
+      </Route>
+      <Route path="/admin/departments">
+        {() => (
+          <ProtectedRoute 
+            component={DepartmentsPage} 
             allowedRoles={["tenant_admin"]} 
           />
         )}

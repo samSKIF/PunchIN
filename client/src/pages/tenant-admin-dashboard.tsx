@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -151,7 +151,15 @@ export default function TenantAdminDashboard() {
               Manage your team members and their access
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button 
+              variant="outline" 
+              onClick={() => window.location.href = "/admin/departments"}
+              data-testid="button-manage-departments"
+            >
+              <Building className="h-4 w-4 mr-2" />
+              Departments
+            </Button>
             <Button 
               variant="outline" 
               onClick={() => window.location.href = "/admin/locations"}

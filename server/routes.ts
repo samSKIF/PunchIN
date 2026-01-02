@@ -6,7 +6,7 @@ import {
   hashPassword, verifyPassword, hashPin, verifyPin, generatePin,
   requireAuth, requireRole, getSafeUser 
 } from "./auth";
-import { adminLoginSchema, employeeLoginSchema } from "@shared/schema";
+import { adminLoginSchema, employeeLoginSchema, superAdminLoginSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -39,13 +39,20 @@ export async function registerRoutes(
       req.session.destroy(() => {});
       return res.status(401).json({ user: null });
     }
-    res.json({ user: getSafeUser(user) });
+    
+    // Include tenant info if available
+    let tenant = null;
+    if (user.tenantId) {
+      tenant = await storage.getTenant(user.tenantId);
+    }
+    
+    res.json({ user: getSafeUser(user), tenant });
   });
 
-  // Admin login (username + password)
-  app.post("/api/auth/login/admin", async (req, res) => {
+  // Super Admin login (no company code needed)
+  app.post("/api/auth/login/super-admin", async (req, res) => {
     try {
-      const data = adminLoginSchema.parse(req.body);
+      const data = superAdminLoginSchema.parse(req.body);
       const user = await storage.getUserByUsername(data.username);
       
       if (!user || !user.passwordHash) {
@@ -57,8 +64,8 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Invalid credentials" });
       }
 
-      if (user.role !== "super_admin" && user.role !== "tenant_admin") {
-        return res.status(403).json({ error: "Admin access required" });
+      if (user.role !== "super_admin") {
+        return res.status(403).json({ error: "Super admin access required" });
       }
 
       if (!user.isActive) {
@@ -78,11 +85,63 @@ export async function registerRoutes(
     }
   });
 
-  // Employee login (username + PIN)
+  // Admin login (company code + username + password)
+  app.post("/api/auth/login/admin", async (req, res) => {
+    try {
+      const data = adminLoginSchema.parse(req.body);
+      
+      // Find tenant by company code
+      const tenant = await storage.getTenantByCompanyCode(data.companyCode);
+      if (!tenant) {
+        return res.status(401).json({ error: "Invalid company code" });
+      }
+
+      // Find user by tenant and username
+      const user = await storage.getUserByTenantAndUsername(tenant.id, data.username);
+      
+      if (!user || !user.passwordHash) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const passwordValid = await verifyPassword(data.password, user.passwordHash);
+      if (!passwordValid) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      if (user.role !== "tenant_admin" && user.role !== "manager") {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      if (!user.isActive) {
+        return res.status(403).json({ error: "Account is inactive" });
+      }
+
+      req.session.userId = user.id;
+      req.session.role = user.role;
+      req.session.tenantId = user.tenantId;
+
+      res.json({ user: getSafeUser(user), tenant });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data" });
+      }
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  // Employee login (company code + username + PIN)
   app.post("/api/auth/login/employee", async (req, res) => {
     try {
       const data = employeeLoginSchema.parse(req.body);
-      const user = await storage.getUserByUsername(data.username);
+      
+      // Find tenant by company code
+      const tenant = await storage.getTenantByCompanyCode(data.companyCode);
+      if (!tenant) {
+        return res.status(401).json({ error: "Invalid company code" });
+      }
+
+      // Find user by tenant and username
+      const user = await storage.getUserByTenantAndUsername(tenant.id, data.username);
       
       if (!user || !user.pinHash) {
         return res.status(401).json({ error: "Invalid credentials" });
@@ -101,7 +160,7 @@ export async function registerRoutes(
       req.session.role = user.role;
       req.session.tenantId = user.tenantId;
 
-      res.json({ user: getSafeUser(user) });
+      res.json({ user: getSafeUser(user), tenant });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: "Invalid request data" });
@@ -135,11 +194,22 @@ export async function registerRoutes(
   // Create tenant with admin user
   app.post("/api/tenants", requireRole("super_admin"), async (req, res) => {
     try {
-      const { name, subscriptionStatus, adminUsername, adminPassword, adminFullName } = req.body;
+      const { name, companyCode, subscriptionStatus, adminUsername, adminPassword, adminFullName } = req.body;
+
+      if (!companyCode) {
+        return res.status(400).json({ error: "Company code is required" });
+      }
+
+      // Check if company code already exists
+      const existingTenant = await storage.getTenantByCompanyCode(companyCode);
+      if (existingTenant) {
+        return res.status(400).json({ error: "Company code already exists" });
+      }
 
       // Create tenant
       const tenant = await storage.createTenant({
         name,
+        companyCode,
         subscriptionStatus: subscriptionStatus || "trial",
       });
 
@@ -161,18 +231,178 @@ export async function registerRoutes(
     }
   });
 
-  // ==================== EMPLOYEE ROUTES (Tenant Admin) ====================
+  // ==================== DEPARTMENT ROUTES (Tenant Admin) ====================
 
-  // Get employees for current tenant
+  // Get departments for current tenant
+  app.get("/api/departments", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const departments = await storage.getDepartmentsByTenant(req.session.tenantId);
+      
+      // Include manager info for each department
+      const departmentsWithManagers = await Promise.all(
+        departments.map(async (dept) => {
+          let manager = null;
+          if (dept.managerId) {
+            const mgr = await storage.getUser(dept.managerId);
+            if (mgr) {
+              manager = getSafeUser(mgr);
+            }
+          }
+          return { ...dept, manager };
+        })
+      );
+      
+      res.json(departmentsWithManagers);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch departments" });
+    }
+  });
+
+  // Create department
+  app.post("/api/departments", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+
+      const { name, managerId } = req.body;
+      
+      if (!name) {
+        return res.status(400).json({ error: "Department name is required" });
+      }
+
+      const department = await storage.createDepartment({
+        tenantId: req.session.tenantId,
+        name,
+        managerId: managerId || null,
+      });
+
+      // If manager assigned, update their role
+      if (managerId) {
+        await storage.updateUser(managerId, { role: "manager", canManageSchedules: true });
+      }
+
+      res.status(201).json(department);
+    } catch (error) {
+      console.error("Create department error:", error);
+      res.status(500).json({ error: "Failed to create department" });
+    }
+  });
+
+  // Update department
+  app.patch("/api/departments/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getDepartment(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Department not found" });
+      }
+
+      const { name, managerId } = req.body;
+      const updates: any = {};
+      if (name !== undefined) updates.name = name;
+      if (managerId !== undefined) {
+        updates.managerId = managerId;
+        
+        // Update manager's role if assigned
+        if (managerId) {
+          await storage.updateUser(managerId, { role: "manager", canManageSchedules: true });
+        }
+        
+        // Demote old manager if different
+        if (existing.managerId && existing.managerId !== managerId) {
+          const oldManager = await storage.getUser(existing.managerId);
+          if (oldManager && oldManager.role === "manager") {
+            // Check if they manage any other departments
+            const otherDepts = await storage.getDepartmentsByTenant(existing.tenantId);
+            const stillManages = otherDepts.some(d => d.id !== existing.id && d.managerId === existing.managerId);
+            if (!stillManages) {
+              await storage.updateUser(existing.managerId, { role: "employee", canManageSchedules: false });
+            }
+          }
+        }
+      }
+
+      const department = await storage.updateDepartment(req.params.id, updates);
+      res.json(department);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update department" });
+    }
+  });
+
+  // Delete department
+  app.delete("/api/departments/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getDepartment(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Department not found" });
+      }
+
+      await storage.deleteDepartment(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete department" });
+    }
+  });
+
+  // ==================== EMPLOYEE ROUTES (Tenant Admin & Manager) ====================
+
+  // Get employees for current tenant (or department for managers)
   app.get("/api/employees", requireRole("tenant_admin"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
       }
-      const employees = await storage.getUsersByTenant(req.session.tenantId);
-      res.json(employees.map(getSafeUser));
+
+      let employees: Awaited<ReturnType<typeof storage.getUsersByTenant>> = [];
+      
+      // If manager, only get their department employees
+      if (req.session.role === "manager") {
+        const currentUser = await storage.getUser(req.session.userId!);
+        if (currentUser?.departmentId) {
+          employees = await storage.getUsersByDepartment(currentUser.departmentId);
+        } else {
+          employees = [];
+        }
+      } else {
+        employees = await storage.getUsersByTenant(req.session.tenantId);
+      }
+      
+      // Include department info
+      const employeesWithDept = await Promise.all(
+        employees.map(async (emp) => {
+          let department = null;
+          if (emp.departmentId) {
+            department = await storage.getDepartment(emp.departmentId);
+          }
+          return { ...getSafeUser(emp), department };
+        })
+      );
+      
+      res.json(employeesWithDept);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch employees" });
+    }
+  });
+
+  // Get single employee
+  app.get("/api/employees/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const employee = await storage.getUser(req.params.id);
+      if (!employee || employee.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      let department = null;
+      if (employee.departmentId) {
+        department = await storage.getDepartment(employee.departmentId);
+      }
+      
+      res.json({ ...getSafeUser(employee), department });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch employee" });
     }
   });
 
@@ -183,17 +413,34 @@ export async function registerRoutes(
         return res.status(400).json({ error: "No tenant associated" });
       }
 
-      const { fullName, username, email, phone } = req.body;
+      const { 
+        fullName, username, email, phone, 
+        jobTitle, departmentId, hourlyRate, maxWeeklyHours, 
+        overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
+        password
+      } = req.body;
       
-      // Check if username exists
-      const existing = await storage.getUserByUsername(username);
+      // Check if username exists within this tenant
+      const existing = await storage.getUserByTenantAndUsername(req.session.tenantId, username);
       if (existing) {
-        return res.status(400).json({ error: "Username already exists" });
+        return res.status(400).json({ error: "Username already exists in this company" });
       }
 
       // Generate PIN and hash it
       const pin = generatePin();
       const hashedPin = await hashPin(pin);
+      
+      // Hash password if provided
+      let hashedPassword = null;
+      if (password) {
+        hashedPassword = await hashPassword(password);
+      }
+
+      // Determine role
+      let role: "employee" | "manager" = "employee";
+      if (canManageSchedules) {
+        role = "manager";
+      }
 
       const employee = await storage.createUser({
         tenantId: req.session.tenantId,
@@ -202,8 +449,16 @@ export async function registerRoutes(
         email: email || null,
         phone: phone || null,
         pinHash: hashedPin,
-        role: "employee",
+        passwordHash: hashedPassword,
+        role,
         isActive: true,
+        jobTitle: jobTitle || null,
+        departmentId: departmentId || null,
+        hourlyRate: hourlyRate ? parseFloat(hourlyRate) : null,
+        maxWeeklyHours: maxWeeklyHours ? parseFloat(maxWeeklyHours) : 40.0,
+        overtimeAllowed: overtimeAllowed || false,
+        canEditOwnTimesheets: canEditOwnTimesheets || false,
+        canManageSchedules: canManageSchedules || false,
       });
 
       res.status(201).json({ 
@@ -213,6 +468,91 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Create employee error:", error);
       res.status(500).json({ error: "Failed to create employee" });
+    }
+  });
+
+  // Update employee
+  app.patch("/api/employees/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getUser(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+
+      const { 
+        fullName, username, email, phone,
+        jobTitle, departmentId, hourlyRate, maxWeeklyHours,
+        overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
+        isActive, password, regeneratePin
+      } = req.body;
+
+      const updates: any = {};
+      
+      // Basic fields
+      if (fullName !== undefined) updates.fullName = fullName;
+      if (username !== undefined) {
+        // Check if new username conflicts with another user in the tenant
+        if (username !== existing.username) {
+          const conflict = await storage.getUserByTenantAndUsername(req.session.tenantId!, username);
+          if (conflict) {
+            return res.status(400).json({ error: "Username already exists in this company" });
+          }
+        }
+        updates.username = username;
+      }
+      if (email !== undefined) updates.email = email || null;
+      if (phone !== undefined) updates.phone = phone || null;
+      if (isActive !== undefined) updates.isActive = isActive;
+      
+      // Work role fields
+      if (jobTitle !== undefined) updates.jobTitle = jobTitle || null;
+      if (departmentId !== undefined) updates.departmentId = departmentId || null;
+      if (hourlyRate !== undefined) updates.hourlyRate = hourlyRate ? parseFloat(hourlyRate) : null;
+      if (maxWeeklyHours !== undefined) updates.maxWeeklyHours = maxWeeklyHours ? parseFloat(maxWeeklyHours) : 40.0;
+      if (overtimeAllowed !== undefined) updates.overtimeAllowed = overtimeAllowed;
+      if (canEditOwnTimesheets !== undefined) updates.canEditOwnTimesheets = canEditOwnTimesheets;
+      if (canManageSchedules !== undefined) {
+        updates.canManageSchedules = canManageSchedules;
+        updates.role = canManageSchedules ? "manager" : "employee";
+      }
+      
+      // Password update
+      if (password) {
+        updates.passwordHash = await hashPassword(password);
+      }
+      
+      // Regenerate PIN if requested
+      let newPin = null;
+      if (regeneratePin) {
+        newPin = generatePin();
+        updates.pinHash = await hashPin(newPin);
+      }
+
+      const employee = await storage.updateUser(req.params.id, updates);
+      
+      const response: any = { employee: getSafeUser(employee!) };
+      if (newPin) {
+        response.generatedPin = newPin;
+      }
+      
+      res.json(response);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update employee" });
+    }
+  });
+
+  // Delete employee
+  app.delete("/api/employees/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getUser(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+
+      await storage.deleteUser(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete employee" });
     }
   });
 

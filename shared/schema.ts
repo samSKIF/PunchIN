@@ -4,7 +4,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums for role-based access control
-export const userRoleEnum = pgEnum("user_role", ["super_admin", "tenant_admin", "employee"]);
+export const userRoleEnum = pgEnum("user_role", ["super_admin", "tenant_admin", "manager", "employee"]);
 export const subscriptionStatusEnum = pgEnum("subscription_status", ["active", "trial", "suspended", "cancelled"]);
 export const timeEntryStatusEnum = pgEnum("time_entry_status", ["clocked_in", "on_break", "clocked_out"]);
 
@@ -12,7 +12,17 @@ export const timeEntryStatusEnum = pgEnum("time_entry_status", ["clocked_in", "o
 export const tenants = pgTable("tenants", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
+  companyCode: text("company_code").notNull().unique(),
   subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("trial"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Departments table - teams within a tenant
+export const departments = pgTable("departments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  managerId: varchar("manager_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -20,7 +30,7 @@ export const tenants = pgTable("tenants", {
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
-  username: text("username").notNull().unique(),
+  username: text("username").notNull(),
   fullName: text("full_name").notNull(),
   email: text("email"),
   phone: text("phone"),
@@ -28,6 +38,13 @@ export const users = pgTable("users", {
   pinHash: text("pin_hash"),
   role: userRoleEnum("role").notNull().default("employee"),
   isActive: boolean("is_active").notNull().default(true),
+  jobTitle: text("job_title"),
+  departmentId: varchar("department_id").references(() => departments.id, { onDelete: "set null" }),
+  hourlyRate: doublePrecision("hourly_rate"),
+  maxWeeklyHours: doublePrecision("max_weekly_hours").default(40.0),
+  overtimeAllowed: boolean("overtime_allowed").notNull().default(false),
+  canEditOwnTimesheets: boolean("can_edit_own_timesheets").notNull().default(false),
+  canManageSchedules: boolean("can_manage_schedules").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -88,6 +105,19 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   schedules: many(schedules),
   integrations: many(integrations),
   locations: many(locations),
+  departments: many(departments),
+}));
+
+export const departmentsRelations = relations(departments, ({ one, many }) => ({
+  tenant: one(tenants, {
+    fields: [departments.tenantId],
+    references: [tenants.id],
+  }),
+  manager: one(users, {
+    fields: [departments.managerId],
+    references: [users.id],
+  }),
+  employees: many(users),
 }));
 
 export const locationsRelations = relations(locations, ({ one, many }) => ({
@@ -103,6 +133,10 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   tenant: one(tenants, {
     fields: [users.tenantId],
     references: [tenants.id],
+  }),
+  department: one(departments, {
+    fields: [users.departmentId],
+    references: [departments.id],
   }),
   timeEntries: many(timeEntries),
   schedules: many(schedules),
@@ -151,6 +185,11 @@ export const insertTenantSchema = createInsertSchema(tenants).omit({
   createdAt: true,
 });
 
+export const insertDepartmentSchema = createInsertSchema(departments).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -180,6 +219,9 @@ export const insertLocationSchema = createInsertSchema(locations).omit({
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
 
+export type Department = typeof departments.$inferSelect;
+export type InsertDepartment = z.infer<typeof insertDepartmentSchema>;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
@@ -196,20 +238,29 @@ export type Location = typeof locations.$inferSelect;
 export type InsertLocation = z.infer<typeof insertLocationSchema>;
 
 // Auth types
-export type UserRole = "super_admin" | "tenant_admin" | "employee";
+export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
 export type SubscriptionStatus = "active" | "trial" | "suspended" | "cancelled";
 export type TimeEntryStatus = "clocked_in" | "on_break" | "clocked_out";
 
-// Login request schemas
+// Login request schemas - now with company code for tenant-scoped login
 export const adminLoginSchema = z.object({
+  companyCode: z.string().min(1, "Company code is required"),
   username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),
 });
 
 export const employeeLoginSchema = z.object({
+  companyCode: z.string().min(1, "Company code is required"),
   username: z.string().min(1, "Username is required"),
   pin: z.string().length(4, "PIN must be 4 digits"),
 });
 
+// Super admin login doesn't need company code
+export const superAdminLoginSchema = z.object({
+  username: z.string().min(1, "Username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
 export type AdminLoginRequest = z.infer<typeof adminLoginSchema>;
 export type EmployeeLoginRequest = z.infer<typeof employeeLoginSchema>;
+export type SuperAdminLoginRequest = z.infer<typeof superAdminLoginSchema>;
