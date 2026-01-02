@@ -15,7 +15,7 @@ import {
   type DayOfWeek,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, or, inArray, sql } from "drizzle-orm";
+import { eq, and, desc, or, inArray, sql, gte, lte } from "drizzle-orm";
 
 export interface IStorage {
   // Tenant operations
@@ -98,6 +98,10 @@ export interface IStorage {
   updateWebauthnCredentialCounter(id: string, counter: number): Promise<void>;
   deleteWebauthnCredential(id: string): Promise<boolean>;
   hasUserWebauthnCredentials(userId: string): Promise<boolean>;
+
+  // Report operations
+  getTimeEntriesForDateRange(tenantId: string, startDate: Date, endDate: Date): Promise<Array<TimeEntry & { user: User; location: Location | null }>>;
+  getSchedulesForDateRange(tenantId: string, startDate: Date, endDate: Date): Promise<Array<Schedule & { user: User | null; skillRole: SkillRole | null; location: Location | null }>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -587,6 +591,47 @@ export class DatabaseStorage implements IStorage {
       .where(eq(webauthnCredentials.userId, userId))
       .limit(1);
     return creds.length > 0;
+  }
+
+  // Report operations
+  async getTimeEntriesForDateRange(tenantId: string, startDate: Date, endDate: Date): Promise<Array<TimeEntry & { user: User; location: Location | null }>> {
+    const entries = await db.select()
+      .from(timeEntries)
+      .leftJoin(users, eq(timeEntries.userId, users.id))
+      .leftJoin(locations, eq(timeEntries.locationId, locations.id))
+      .where(and(
+        eq(timeEntries.tenantId, tenantId),
+        gte(timeEntries.clockInTime, startDate),
+        lte(timeEntries.clockInTime, endDate)
+      ))
+      .orderBy(desc(timeEntries.clockInTime));
+
+    return entries.map(row => ({
+      ...row.time_entries,
+      user: row.users!,
+      location: row.locations || null,
+    }));
+  }
+
+  async getSchedulesForDateRange(tenantId: string, startDate: Date, endDate: Date): Promise<Array<Schedule & { user: User | null; skillRole: SkillRole | null; location: Location | null }>> {
+    const schedulesData = await db.select()
+      .from(schedules)
+      .leftJoin(users, eq(schedules.userId, users.id))
+      .leftJoin(skillRoles, eq(schedules.skillRoleId, skillRoles.id))
+      .leftJoin(locations, eq(schedules.locationId, locations.id))
+      .where(and(
+        eq(schedules.tenantId, tenantId),
+        gte(schedules.startTime, startDate),
+        lte(schedules.startTime, endDate)
+      ))
+      .orderBy(schedules.startTime);
+
+    return schedulesData.map(row => ({
+      ...row.schedules,
+      user: row.users || null,
+      skillRole: row.skill_roles || null,
+      location: row.locations || null,
+    }));
   }
 }
 
