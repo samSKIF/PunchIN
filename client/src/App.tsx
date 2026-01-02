@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { FullPageLoader } from "@/components/loading-spinner";
 import LoginPage from "@/pages/login";
+import SuperAdminLoginPage from "@/pages/super-admin-login";
 import EmployeeLoginPage from "@/pages/employee-login";
 import SuperAdminDashboard from "@/pages/super-admin-dashboard";
 import TenantAdminDashboard from "@/pages/tenant-admin-dashboard";
@@ -48,6 +49,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={LoginPage} />
+      <Route path="/login/saas" component={SuperAdminLoginPage} />
       <Route path="/login/:companyCode" component={EmployeeLoginPage} />
       <Route path="/super-admin">
         {() => (
