@@ -16,7 +16,7 @@ import { AdminHeader } from "@/components/admin-header";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import type { User, Location, SkillRole, Schedule, LocationOperatingHours, EmployeeAvailability } from "@shared/schema";
@@ -121,6 +121,9 @@ export default function SchedulerPage() {
       notes: "",
     },
   });
+
+  const watchedStartTime = useWatch({ control: form.control, name: "startTime" });
+  const watchedEndTime = useWatch({ control: form.control, name: "endTime" });
 
   const createShiftMutation = useMutation({
     mutationFn: async (data: ShiftFormData & { locationId: string; date: Date }) => {
@@ -255,6 +258,84 @@ export default function SchedulerPage() {
     const dayAvail = availability.find(a => a.dayOfWeek === dayName);
     return dayAvail ? !dayAvail.isAvailable : false;
   };
+
+  const isEmployeeAvailableForShift = (
+    userId: string, 
+    date: Date, 
+    shiftStartTime: string, 
+    shiftEndTime: string
+  ): boolean => {
+    if (!availabilityData?.employeeAvailability) return true;
+    const availability = availabilityData.employeeAvailability[userId];
+    if (!availability || availability.length === 0) return true;
+    
+    const dayIndex = (getDay(date) + 6) % 7;
+    const dayName = DAYS_OF_WEEK[dayIndex];
+    const dayAvail = availability.find(a => a.dayOfWeek === dayName);
+    
+    if (!dayAvail || !dayAvail.isAvailable) return false;
+    if (!dayAvail.startTime || !dayAvail.endTime) return true;
+    
+    const toMinutes = (time: string) => {
+      const [h, m] = time.split(":").map(Number);
+      return h * 60 + m;
+    };
+    
+    const availStart = toMinutes(dayAvail.startTime);
+    const availEnd = toMinutes(dayAvail.endTime);
+    const shiftStart = toMinutes(shiftStartTime);
+    const shiftEnd = toMinutes(shiftEndTime);
+    
+    const availIsOvernight = availEnd < availStart;
+    const shiftIsOvernight = shiftEnd < shiftStart;
+    
+    if (!availIsOvernight && !shiftIsOvernight) {
+      return shiftStart >= availStart && shiftEnd <= availEnd;
+    }
+    
+    if (availIsOvernight && !shiftIsOvernight) {
+      return shiftStart >= availStart || shiftEnd <= availEnd;
+    }
+    
+    if (availIsOvernight && shiftIsOvernight) {
+      return shiftStart >= availStart && shiftEnd <= availEnd;
+    }
+    
+    return false;
+  };
+
+  const isEmployeeAvailableOnDate = (userId: string, date: Date): boolean => {
+    if (!availabilityData?.employeeAvailability) return true;
+    const availability = availabilityData.employeeAvailability[userId];
+    if (!availability || availability.length === 0) return true;
+    const dayIndex = (getDay(date) + 6) % 7;
+    const dayName = DAYS_OF_WEEK[dayIndex];
+    const dayAvail = availability.find(a => a.dayOfWeek === dayName);
+    return dayAvail ? dayAvail.isAvailable : true;
+  };
+
+  const availableEmployeesForModal = useMemo(() => {
+    if (!employees) return [];
+    
+    const targetDate = selectedCell?.date || (editingShift ? new Date(editingShift.startTime) : null);
+    if (!targetDate) return employees;
+
+    const startTime = watchedStartTime || "09:00";
+    const endTime = watchedEndTime || "17:00";
+
+    const available = employees.filter(emp => 
+      isEmployeeAvailableForShift(emp.id, targetDate, startTime, endTime)
+    );
+    
+    if (editingShift?.userId) {
+      const currentAssignee = employees.find(e => e.id === editingShift.userId);
+      if (currentAssignee && !available.find(e => e.id === currentAssignee.id)) {
+        available.unshift(currentAssignee);
+      }
+    }
+    
+    return available;
+  }, [employees, selectedCell, editingShift, availabilityData, watchedStartTime, watchedEndTime]);
 
   const getScheduledHours = (userId: string): number => {
     if (!schedules) return 0;
@@ -509,9 +590,22 @@ export default function SchedulerPage() {
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="">Open Shift</SelectItem>
-                        {employees?.map(emp => (
-                          <SelectItem key={emp.id} value={emp.id}>{emp.fullName}</SelectItem>
-                        ))}
+                        {availableEmployeesForModal.length === 0 ? (
+                          <div className="px-2 py-1.5 text-sm text-muted-foreground italic">
+                            No employees available
+                          </div>
+                        ) : (
+                          availableEmployeesForModal.map(emp => {
+                            const isCurrentButUnavailable = editingShift?.userId === emp.id && 
+                              selectedCell?.date && !isEmployeeAvailableOnDate(emp.id, selectedCell.date);
+                            return (
+                              <SelectItem key={emp.id} value={emp.id}>
+                                {emp.fullName}
+                                {isCurrentButUnavailable && " (unavailable)"}
+                              </SelectItem>
+                            );
+                          })
+                        )}
                       </SelectContent>
                     </Select>
                     <FormMessage />
