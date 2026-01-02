@@ -315,7 +315,7 @@ export default function TenantAdminDashboard() {
     const isManager = role === "manager";
 
     return (
-      <ScrollArea className="max-h-[70vh] pr-4">
+      <ScrollArea className="h-[60vh] pr-4">
         <div className="space-y-6">
           <div>
             <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
