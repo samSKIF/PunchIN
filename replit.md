@@ -251,3 +251,13 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Each shift card displays: time range, location, skill role (colored badge), duration, and notes
   - Empty state when no upcoming shifts are scheduled
   - API endpoint: GET /api/my-shifts - returns upcoming published shifts for current user
+- Schedule-Based Clock-In Restrictions:
+  - Employees can only clock in when they have a published scheduled shift at the current location
+  - Backend validates scheduled shift using `getActiveShiftForUser(userId, locationId)` before allowing clock-in
+  - Clock-in API requires locationId parameter (from geofence detection)
+  - Frontend punch page checks for active shift status and disables clock-in button when not scheduled
+  - Status card shows "Scheduled" or "Not Scheduled" with appropriate icon
+  - Displays "You are not scheduled to work at this location right now" message when not scheduled
+  - API endpoints:
+    - GET /api/my-active-shift/:locationId - Check if user has active shift at location
+    - POST /api/time-entries/clock_in - Now requires locationId and validates against schedule

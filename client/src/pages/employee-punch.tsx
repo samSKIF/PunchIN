@@ -125,6 +125,11 @@ export default function EmployeePunchPage() {
     queryKey: ["/api/my-shifts"],
   });
 
+  const { data: activeShiftData, isLoading: isLoadingActiveShift } = useQuery<{ hasActiveShift: boolean; shift: any }>({
+    queryKey: ["/api/my-active-shift", nearestLocation?.location?.id],
+    enabled: !!nearestLocation?.location?.id && isWithinGeofence,
+  });
+
   const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string }>({
     queryKey: ["/api/tenant/settings"],
   });
@@ -299,10 +304,14 @@ export default function EmployeePunchPage() {
         description: messages[action],
       });
     },
-    onError: () => {
+    onError: (error: any) => {
+      let message = "Failed to record time. Please try again.";
+      if (error?.message) {
+        message = error.message;
+      }
       toast({
         title: "Error",
-        description: "Failed to record time. Please try again.",
+        description: message,
         variant: "destructive",
       });
     },
@@ -408,19 +417,26 @@ export default function EmployeePunchPage() {
 
             <div className="flex-1 flex flex-col items-center justify-center py-8 px-4 bg-card">
               {status === "not_clocked_in" && (
-                <button
-                  onClick={() => punchMutation.mutate("clock_in")}
-                  disabled={isPending || isLoadingLocations || !isWithinGeofence}
-                  className="relative w-48 h-48 rounded-full bg-primary flex flex-col items-center justify-center text-primary-foreground shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-transform active:scale-95"
-                  data-testid="button-clock-in"
-                >
-                  <div className="absolute inset-0 rounded-full border-8 border-primary/30" />
-                  <svg className="w-12 h-12 mb-2" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M9 11.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm6 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-.29.02-.58.05-.86 2.36-1.05 4.23-2.98 5.21-5.37C11.07 8.33 14.05 10 17.42 10c.78 0 1.53-.09 2.25-.26.21.71.33 1.47.33 2.26 0 4.41-3.59 8-8 8z"/>
-                  </svg>
-                  <span className="text-xl font-bold">Tap to</span>
-                  <span className="text-xl font-bold">Clock In</span>
-                </button>
+                <>
+                  <button
+                    onClick={() => punchMutation.mutate("clock_in")}
+                    disabled={isPending || isLoadingLocations || !isWithinGeofence || (hasLocationsConfigured && (isLoadingActiveShift || !activeShiftData?.hasActiveShift))}
+                    className="relative w-48 h-48 rounded-full bg-primary flex flex-col items-center justify-center text-primary-foreground shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-transform active:scale-95"
+                    data-testid="button-clock-in"
+                  >
+                    <div className="absolute inset-0 rounded-full border-8 border-primary/30" />
+                    <svg className="w-12 h-12 mb-2" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M9 11.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm6 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-.29.02-.58.05-.86 2.36-1.05 4.23-2.98 5.21-5.37C11.07 8.33 14.05 10 17.42 10c.78 0 1.53-.09 2.25-.26.21.71.33 1.47.33 2.26 0 4.41-3.59 8-8 8z"/>
+                    </svg>
+                    <span className="text-xl font-bold">Tap to</span>
+                    <span className="text-xl font-bold">Clock In</span>
+                  </button>
+                  {hasLocationsConfigured && isWithinGeofence && !isLoadingActiveShift && !activeShiftData?.hasActiveShift && (
+                    <p className="mt-4 text-sm text-muted-foreground text-center px-4" data-testid="text-no-scheduled-shift">
+                      You are not scheduled to work at this location right now
+                    </p>
+                  )}
+                </>
               )}
 
               {status === "clocked_in" && (
@@ -496,10 +512,16 @@ export default function EmployeePunchPage() {
                   </div>
                 ) : isWithinGeofence && nearestLocation ? (
                   <div className="flex items-center gap-3">
-                    <Check className="h-6 w-6 text-green-600" />
+                    {isLoadingActiveShift ? (
+                      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                    ) : activeShiftData?.hasActiveShift ? (
+                      <Check className="h-6 w-6 text-green-600" />
+                    ) : (
+                      <CalendarClock className="h-6 w-6 text-amber-500" />
+                    )}
                     <div>
                       <p className="font-medium">
-                        <span className="font-semibold">Status:</span> On Time
+                        <span className="font-semibold">Status:</span> {isLoadingActiveShift ? "Checking schedule..." : activeShiftData?.hasActiveShift ? "Scheduled" : "Not Scheduled"}
                       </p>
                       <p className="text-sm text-muted-foreground">
                         <span className="font-semibold">Location:</span> {nearestLocation.location.name}

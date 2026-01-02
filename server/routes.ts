@@ -856,6 +856,19 @@ export async function registerRoutes(
     }
   });
 
+  // Check if user has an active shift at a specific location (for clock-in validation)
+  app.get("/api/my-active-shift/:locationId", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      const activeShift = await storage.getActiveShiftForUser(req.session.userId, req.params.locationId);
+      res.json({ hasActiveShift: !!activeShift, shift: activeShift });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to check active shift" });
+    }
+  });
+
   // Get skill roles for a specific user
   app.get("/api/employees/:id/skill-roles", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
