@@ -296,7 +296,7 @@ export default function LocationsPage() {
                     Add Location
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle>Add Work Location</DialogTitle>
                     <DialogDescription>
@@ -358,7 +358,7 @@ export default function LocationsPage() {
                           </FormItem>
                         )}
                       />
-                      <div className="h-64 rounded-md overflow-hidden border">
+                      <div className="h-48 rounded-md overflow-hidden border">
                         <MapContainer
                           center={dialogMapCenter}
                           zoom={15}
