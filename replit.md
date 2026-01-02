@@ -169,3 +169,10 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
     - GET /api/my-skill-roles - Get current user's skill roles (all authenticated users)
     - GET /api/employees/:id/skill-roles - Get employee's skill roles (admin/manager)
     - PUT /api/employees/:id/skill-roles - Set employee's skill roles (tenant_admin only)
+- Max Weekly Hours Validation:
+  - Each employee has a maxWeeklyHours field (default: 40)
+  - Availability slots are validated against max weekly hours when saving
+  - Backend returns 400 error if total availability exceeds limit
+  - Frontend shows hours summary with current total vs max in availability editor
+  - Handles overnight shifts correctly (e.g., 22:00 - 06:00)
+  - maxWeeklyHours editable via employee form (Work & Role tab)

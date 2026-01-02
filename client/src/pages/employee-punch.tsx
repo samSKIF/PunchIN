@@ -614,6 +614,34 @@ export default function EmployeePunchPage() {
                   </Button>
                 )}
               </div>
+              
+              {(() => {
+                const maxHours = user?.maxWeeklyHours || 40;
+                const totalHours = availability.reduce((total, day) => {
+                  if (!day.isAvailable || !day.startTime || !day.endTime) return total;
+                  const [startH, startM] = day.startTime.split(':').map(Number);
+                  const [endH, endM] = day.endTime.split(':').map(Number);
+                  const startMinutes = startH * 60 + startM;
+                  let endMinutes = endH * 60 + endM;
+                  // Handle overnight shift (e.g., 22:00 - 06:00)
+                  if (endMinutes < startMinutes) {
+                    endMinutes += 24 * 60;
+                  }
+                  const dayHours = (endMinutes - startMinutes) / 60;
+                  return total + dayHours;
+                }, 0);
+                const isOverLimit = totalHours > maxHours;
+                
+                return (
+                  <div className={`flex items-center justify-between p-3 mb-3 rounded-lg ${isOverLimit ? 'bg-destructive/10 border border-destructive/20' : 'bg-muted/50'}`} data-testid="hours-summary">
+                    <span className="text-sm font-medium">Weekly Hours</span>
+                    <span className={`font-mono font-semibold ${isOverLimit ? 'text-destructive' : ''}`} data-testid="text-hours-total">
+                      {totalHours.toFixed(1)}h / {maxHours}h
+                    </span>
+                  </div>
+                );
+              })()}
+              
               <WeeklyScheduleEditor
                 schedule={availability.map(a => ({
                   dayOfWeek: a.dayOfWeek,

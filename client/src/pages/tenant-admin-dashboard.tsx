@@ -62,6 +62,7 @@ const createEmployeeSchema = z.object({
   identityDocumentNumber: z.string().optional(),
   identityDocumentUrl: z.string().optional(),
   managerViewScope: z.enum(["OWN_TEAM", "ALL_EMPLOYEES"]).optional(),
+  maxWeeklyHours: z.coerce.number().min(1).max(168).optional(),
 }).refine((data) => {
   if (data.role === "manager" && (!data.email || data.email === "")) {
     return false;
@@ -88,6 +89,7 @@ const editEmployeeSchema = z.object({
   identityDocumentNumber: z.string().optional(),
   identityDocumentUrl: z.string().optional(),
   managerViewScope: z.enum(["OWN_TEAM", "ALL_EMPLOYEES"]).optional(),
+  maxWeeklyHours: z.coerce.number().min(1).max(168).optional(),
 }).refine((data) => {
   if (data.role === "manager" && (!data.email || data.email === "")) {
     return false;
@@ -206,6 +208,7 @@ export default function TenantAdminDashboard() {
       identityDocumentNumber: "",
       identityDocumentUrl: "",
       managerViewScope: "OWN_TEAM",
+      maxWeeklyHours: 40,
     },
   });
 
@@ -225,6 +228,7 @@ export default function TenantAdminDashboard() {
       identityDocumentNumber: "",
       identityDocumentUrl: "",
       managerViewScope: "OWN_TEAM",
+      maxWeeklyHours: 40,
     },
   });
 
@@ -247,6 +251,7 @@ export default function TenantAdminDashboard() {
         identityDocumentNumber: selectedEmployee.identityDocumentNumber || "",
         identityDocumentUrl: selectedEmployee.identityDocumentUrl || "",
         managerViewScope: (selectedEmployee.managerViewScope || "OWN_TEAM") as "OWN_TEAM" | "ALL_EMPLOYEES",
+        maxWeeklyHours: selectedEmployee.maxWeeklyHours || 40,
       });
     }
   }, [selectedEmployee, isEditDialogOpen]);
@@ -593,6 +598,31 @@ export default function TenantAdminDashboard() {
                     />
                   </div>
                 </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={formInstance.control}
+            name="maxWeeklyHours"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Max Weekly Hours</FormLabel>
+                <FormControl>
+                  <div className="relative">
+                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input 
+                      type="number" 
+                      min={1}
+                      max={168}
+                      className="pl-10"
+                      {...field} 
+                      data-testid={isEdit ? "input-edit-max-weekly-hours" : "input-max-weekly-hours"} 
+                    />
+                  </div>
+                </FormControl>
+                <FormDescription>Maximum hours this employee can work per week</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
