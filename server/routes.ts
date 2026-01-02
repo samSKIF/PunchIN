@@ -992,6 +992,225 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== SCHEDULER ROUTES (Admin/Manager) ====================
+
+  // Get schedules for a location within a date range
+  app.get("/api/scheduler/:locationId", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.locationId);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      const { startDate, endDate } = req.query;
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+
+      const schedules = await storage.getSchedulesByLocationAndDateRange(
+        req.params.locationId,
+        new Date(startDate as string),
+        new Date(endDate as string)
+      );
+      res.json(schedules);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch schedules" });
+    }
+  });
+
+  // Get count of unpublished schedules for a location/week
+  app.get("/api/scheduler/:locationId/unpublished-count", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.locationId);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      const { startDate, endDate } = req.query;
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+
+      const count = await storage.countUnpublishedSchedules(
+        req.params.locationId,
+        new Date(startDate as string),
+        new Date(endDate as string)
+      );
+      res.json({ count });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to count unpublished schedules" });
+    }
+  });
+
+  // Create a new shift
+  app.post("/api/scheduler/shifts", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const { locationId, userId, startTime, endTime, skillRoleId, notes } = req.body;
+
+      // Validate location
+      const location = await storage.getLocation(locationId);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      // Validate user if assigned
+      if (userId) {
+        const user = await storage.getUser(userId);
+        if (!user || user.tenantId !== req.session.tenantId) {
+          return res.status(404).json({ error: "Employee not found" });
+        }
+      }
+
+      const schedule = await storage.createSchedule({
+        tenantId: req.session.tenantId!,
+        locationId,
+        userId: userId || null,
+        startTime: new Date(startTime),
+        endTime: new Date(endTime),
+        skillRoleId: skillRoleId || null,
+        notes: notes || null,
+        isPublished: false,
+      });
+      res.json(schedule);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create shift" });
+    }
+  });
+
+  // Update a shift
+  app.patch("/api/scheduler/shifts/:id", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const schedule = await storage.getSchedule(req.params.id);
+      if (!schedule) {
+        return res.status(404).json({ error: "Shift not found" });
+      }
+
+      // Validate tenant ownership via location
+      const location = await storage.getLocation(schedule.locationId!);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Shift not found" });
+      }
+
+      const { userId, startTime, endTime, skillRoleId, notes } = req.body;
+      const updates: any = {};
+
+      if (userId !== undefined) {
+        if (userId) {
+          const user = await storage.getUser(userId);
+          if (!user || user.tenantId !== req.session.tenantId) {
+            return res.status(404).json({ error: "Employee not found" });
+          }
+        }
+        updates.userId = userId || null;
+      }
+
+      if (startTime) updates.startTime = new Date(startTime);
+      if (endTime) updates.endTime = new Date(endTime);
+      if (skillRoleId !== undefined) updates.skillRoleId = skillRoleId || null;
+      if (notes !== undefined) updates.notes = notes || null;
+
+      // Any edit resets publish status
+      updates.isPublished = false;
+
+      const updated = await storage.updateSchedule(req.params.id, updates);
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update shift" });
+    }
+  });
+
+  // Delete a shift
+  app.delete("/api/scheduler/shifts/:id", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const schedule = await storage.getSchedule(req.params.id);
+      if (!schedule) {
+        return res.status(404).json({ error: "Shift not found" });
+      }
+
+      const location = await storage.getLocation(schedule.locationId!);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Shift not found" });
+      }
+
+      await storage.deleteSchedule(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete shift" });
+    }
+  });
+
+  // Publish schedules for a location/week
+  app.post("/api/scheduler/:locationId/publish", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.locationId);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      const { startDate, endDate } = req.body;
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+
+      // Get all unpublished schedules in range
+      const schedules = await storage.getSchedulesByLocationAndDateRange(
+        req.params.locationId,
+        new Date(startDate),
+        new Date(endDate)
+      );
+
+      const unpublishedIds = schedules
+        .filter(s => !s.isPublished)
+        .map(s => s.id);
+
+      await storage.publishSchedules(unpublishedIds);
+      res.json({ published: unpublishedIds.length });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to publish schedules" });
+    }
+  });
+
+  // Get employees by tenant (for scheduler dropdown - includes all active employees)
+  app.get("/api/scheduler/employees", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const employees = await storage.getManagersAndEmployeesByTenant(req.session.tenantId!);
+      // Filter to active employees only
+      const activeEmployees = employees.filter(e => e.isActive && (e.role === "employee" || e.role === "manager"));
+      res.json(activeEmployees.map(getSafeUser));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch employees" });
+    }
+  });
+
+  // Get employee availability and location operating hours for scheduler
+  app.get("/api/scheduler/:locationId/availability-data", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.locationId);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      // Get operating hours for this location
+      const operatingHours = await storage.getLocationOperatingHours(req.params.locationId);
+
+      // Get all active employees and their availability
+      const employees = await storage.getManagersAndEmployeesByTenant(req.session.tenantId!);
+      const activeEmployees = employees.filter(e => e.isActive && (e.role === "employee" || e.role === "manager"));
+
+      const employeeAvailability: Record<string, any[]> = {};
+      for (const emp of activeEmployees) {
+        employeeAvailability[emp.id] = await storage.getEmployeeAvailability(emp.id);
+      }
+
+      res.json({
+        operatingHours,
+        employeeAvailability,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch availability data" });
+    }
+  });
+
   // ==================== LOCATION OPERATING HOURS ROUTES ====================
 
   // Get operating hours for a location

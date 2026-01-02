@@ -198,3 +198,29 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
     - RP_ID and RP_ORIGIN configured from Replit environment variables
     - Challenges stored in-memory Map with 5-minute expiry for security
     - Credential counter updated on each authentication to prevent replay attacks
+- Visual Scheduler (Roster View):
+  - New page at /admin/scheduler accessible by Admin and Manager
+  - Weekly grid view showing employees by department
+  - Location selector to view schedules for specific locations
+  - Date navigation (previous/next week)
+  - Schedules table extended with:
+    - isPublished: boolean for draft mode
+    - skillRoleId: reference to skill_roles for role assignment
+    - userId: nullable for open/unassigned shifts
+  - Availability visualization:
+    - Striped background for unavailable employee cells
+    - Gray background for closed location days
+  - Shift cards showing time, role, and draft status
+  - CRUD operations for shifts via modal
+  - Draft mode: new/edited shifts start as unpublished (dashed border)
+  - Publish button to mark all drafts as published
+  - Hours tracking shows scheduled/max hours per employee
+  - API endpoints:
+    - GET /api/scheduler/:locationId - Get schedules for date range
+    - GET /api/scheduler/:locationId/unpublished-count - Count drafts
+    - GET /api/scheduler/:locationId/availability-data - Get operating hours and employee availability
+    - GET /api/scheduler/employees - Get assignable employees
+    - POST /api/scheduler/shifts - Create shift
+    - PATCH /api/scheduler/shifts/:id - Update shift
+    - DELETE /api/scheduler/shifts/:id - Delete shift
+    - POST /api/scheduler/:locationId/publish - Publish all drafts

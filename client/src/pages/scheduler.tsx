@@ -1,0 +1,692 @@
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { startOfWeek, endOfWeek, addWeeks, subWeeks, format, isSameDay, getDay, addDays } from "date-fns";
+import { ChevronLeft, ChevronRight, Send, Plus, X, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { useToast } from "@/hooks/use-toast";
+import { AdminHeader } from "@/components/admin-header";
+import { LoadingSpinner } from "@/components/loading-spinner";
+import { useAuth } from "@/lib/auth-context";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import type { User, Location, Department, SkillRole, Schedule, LocationOperatingHours, EmployeeAvailability } from "@shared/schema";
+
+const DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+interface ScheduleWithRelations extends Schedule {
+  user: User | null;
+  skillRole: SkillRole | null;
+}
+
+interface AvailabilityData {
+  operatingHours: LocationOperatingHours[];
+  employeeAvailability: Record<string, EmployeeAvailability[]>;
+}
+
+const shiftSchema = z.object({
+  userId: z.string().optional(),
+  startTime: z.string().min(1, "Start time is required"),
+  endTime: z.string().min(1, "End time is required"),
+  skillRoleId: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+type ShiftFormData = z.infer<typeof shiftSchema>;
+
+function getDayOfWeekIndex(day: string): number {
+  return DAYS_OF_WEEK.indexOf(day as typeof DAYS_OF_WEEK[number]);
+}
+
+export default function SchedulerPage() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const [selectedLocationId, setSelectedLocationId] = useState<string>("");
+  const [currentWeekStart, setCurrentWeekStart] = useState(() => 
+    startOfWeek(new Date(), { weekStartsOn: 1 })
+  );
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<ScheduleWithRelations | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ date: Date; userId: string | null } | null>(null);
+
+  const weekEnd = useMemo(() => endOfWeek(currentWeekStart, { weekStartsOn: 1 }), [currentWeekStart]);
+
+  const { data: locations, isLoading: locationsLoading } = useQuery<Location[]>({
+    queryKey: ["/api/locations"],
+  });
+
+  const { data: departments } = useQuery<Department[]>({
+    queryKey: ["/api/departments"],
+  });
+
+  const { data: employees } = useQuery<User[]>({
+    queryKey: ["/api/scheduler/employees"],
+    enabled: !!selectedLocationId,
+  });
+
+  const { data: skillRoles } = useQuery<SkillRole[]>({
+    queryKey: ["/api/skill-roles"],
+  });
+
+  const { data: schedules, isLoading: schedulesLoading } = useQuery<ScheduleWithRelations[]>({
+    queryKey: ["/api/scheduler", selectedLocationId, currentWeekStart.toISOString()],
+    queryFn: async () => {
+      if (!selectedLocationId) return [];
+      const res = await fetch(
+        `/api/scheduler/${selectedLocationId}?startDate=${currentWeekStart.toISOString()}&endDate=${addDays(weekEnd, 1).toISOString()}`
+      );
+      if (!res.ok) throw new Error("Failed to fetch schedules");
+      return res.json();
+    },
+    enabled: !!selectedLocationId,
+  });
+
+  const { data: availabilityData } = useQuery<AvailabilityData>({
+    queryKey: ["/api/scheduler", selectedLocationId, "availability-data"],
+    queryFn: async () => {
+      if (!selectedLocationId) return { operatingHours: [], employeeAvailability: {} };
+      const res = await fetch(`/api/scheduler/${selectedLocationId}/availability-data`);
+      if (!res.ok) throw new Error("Failed to fetch availability");
+      return res.json();
+    },
+    enabled: !!selectedLocationId,
+  });
+
+  const { data: unpublishedCount } = useQuery<{ count: number }>({
+    queryKey: ["/api/scheduler", selectedLocationId, "unpublished-count", currentWeekStart.toISOString()],
+    queryFn: async () => {
+      if (!selectedLocationId) return { count: 0 };
+      const res = await fetch(
+        `/api/scheduler/${selectedLocationId}/unpublished-count?startDate=${currentWeekStart.toISOString()}&endDate=${addDays(weekEnd, 1).toISOString()}`
+      );
+      if (!res.ok) throw new Error("Failed to count");
+      return res.json();
+    },
+    enabled: !!selectedLocationId,
+  });
+
+  const form = useForm<ShiftFormData>({
+    resolver: zodResolver(shiftSchema),
+    defaultValues: {
+      userId: "",
+      startTime: "09:00",
+      endTime: "17:00",
+      skillRoleId: "",
+      notes: "",
+    },
+  });
+
+  const createShiftMutation = useMutation({
+    mutationFn: async (data: ShiftFormData & { locationId: string; date: Date }) => {
+      const startDateTime = new Date(data.date);
+      const [startHours, startMinutes] = data.startTime.split(":").map(Number);
+      startDateTime.setHours(startHours, startMinutes, 0, 0);
+
+      const endDateTime = new Date(data.date);
+      const [endHours, endMinutes] = data.endTime.split(":").map(Number);
+      endDateTime.setHours(endHours, endMinutes, 0, 0);
+
+      if (endDateTime <= startDateTime) {
+        endDateTime.setDate(endDateTime.getDate() + 1);
+      }
+
+      const res = await apiRequest("POST", "/api/scheduler/shifts", {
+        locationId: data.locationId,
+        userId: data.userId || null,
+        startTime: startDateTime.toISOString(),
+        endTime: endDateTime.toISOString(),
+        skillRoleId: data.skillRoleId || null,
+        notes: data.notes || null,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler"] });
+      setIsShiftModalOpen(false);
+      setSelectedCell(null);
+      form.reset();
+      toast({ title: "Shift created", description: "The shift has been added to the schedule." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create shift.", variant: "destructive" });
+    },
+  });
+
+  const updateShiftMutation = useMutation({
+    mutationFn: async ({ id, data, shiftDate }: { id: string; data: Partial<ShiftFormData>; shiftDate: Date }) => {
+      const updatePayload: any = { ...data };
+
+      if (data.startTime) {
+        const startDateTime = new Date(shiftDate);
+        const [startHours, startMinutes] = data.startTime.split(":").map(Number);
+        startDateTime.setHours(startHours, startMinutes, 0, 0);
+        updatePayload.startTime = startDateTime.toISOString();
+      }
+
+      if (data.endTime) {
+        const endDateTime = new Date(shiftDate);
+        const [endHours, endMinutes] = data.endTime.split(":").map(Number);
+        endDateTime.setHours(endHours, endMinutes, 0, 0);
+
+        if (data.startTime) {
+          const [startHours] = data.startTime.split(":").map(Number);
+          if (endHours < startHours) {
+            endDateTime.setDate(endDateTime.getDate() + 1);
+          }
+        }
+        updatePayload.endTime = endDateTime.toISOString();
+      }
+
+      const res = await apiRequest("PATCH", `/api/scheduler/shifts/${id}`, updatePayload);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler"] });
+      setIsShiftModalOpen(false);
+      setEditingShift(null);
+      form.reset();
+      toast({ title: "Shift updated" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update shift.", variant: "destructive" });
+    },
+  });
+
+  const deleteShiftMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/scheduler/shifts/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler"] });
+      setIsShiftModalOpen(false);
+      setEditingShift(null);
+      toast({ title: "Shift deleted" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete shift.", variant: "destructive" });
+    },
+  });
+
+  const publishMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/scheduler/${selectedLocationId}/publish`, {
+        startDate: currentWeekStart.toISOString(),
+        endDate: addDays(weekEnd, 1).toISOString(),
+      });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler"] });
+      toast({ title: "Published", description: `${data.published} shift(s) published.` });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to publish schedules.", variant: "destructive" });
+    },
+  });
+
+  const employeesByDepartment = useMemo(() => {
+    if (!employees || !departments) return [];
+    
+    const grouped: { department: Department | null; employees: User[] }[] = [];
+    const deptMap = new Map<string, Department>();
+    departments.forEach(d => deptMap.set(d.id, d));
+
+    const withDept: User[] = [];
+    const withoutDept: User[] = [];
+
+    employees.forEach(e => {
+      if (e.departmentId) withDept.push(e);
+      else withoutDept.push(e);
+    });
+
+    const deptGroups = new Map<string, User[]>();
+    withDept.forEach(e => {
+      const list = deptGroups.get(e.departmentId!) || [];
+      list.push(e);
+      deptGroups.set(e.departmentId!, list);
+    });
+
+    deptGroups.forEach((emps, deptId) => {
+      grouped.push({ department: deptMap.get(deptId) || null, employees: emps });
+    });
+
+    if (withoutDept.length > 0) {
+      grouped.push({ department: null, employees: withoutDept });
+    }
+
+    return grouped;
+  }, [employees, departments]);
+
+  const getSchedulesForCell = (userId: string | null, date: Date): ScheduleWithRelations[] => {
+    if (!schedules) return [];
+    return schedules.filter(s => {
+      const scheduleDate = new Date(s.startTime);
+      const matchesUser = userId === null ? s.userId === null : s.userId === userId;
+      return matchesUser && isSameDay(scheduleDate, date);
+    });
+  };
+
+  const isLocationClosed = (dayIndex: number): boolean => {
+    if (!availabilityData?.operatingHours) return false;
+    const dayName = DAYS_OF_WEEK[dayIndex];
+    const hours = availabilityData.operatingHours.find(h => h.dayOfWeek === dayName);
+    return hours ? !hours.isOpen : false;
+  };
+
+  const isEmployeeUnavailable = (userId: string, dayIndex: number): boolean => {
+    if (!availabilityData?.employeeAvailability) return false;
+    const availability = availabilityData.employeeAvailability[userId];
+    if (!availability || availability.length === 0) return false;
+    const dayName = DAYS_OF_WEEK[dayIndex];
+    const dayAvail = availability.find(a => a.dayOfWeek === dayName);
+    return dayAvail ? !dayAvail.isAvailable : false;
+  };
+
+  const getScheduledHours = (userId: string): number => {
+    if (!schedules) return 0;
+    return schedules
+      .filter(s => s.userId === userId)
+      .reduce((sum, s) => {
+        const start = new Date(s.startTime);
+        const end = new Date(s.endTime);
+        return sum + (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+      }, 0);
+  };
+
+  const handleCellClick = (date: Date, userId: string | null) => {
+    setSelectedCell({ date, userId });
+    setEditingShift(null);
+    form.reset({
+      userId: userId || "",
+      startTime: "09:00",
+      endTime: "17:00",
+      skillRoleId: "",
+      notes: "",
+    });
+    setIsShiftModalOpen(true);
+  };
+
+  const handleShiftClick = (shift: ScheduleWithRelations, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingShift(shift);
+    setSelectedCell(null);
+    const start = new Date(shift.startTime);
+    const end = new Date(shift.endTime);
+    form.reset({
+      userId: shift.userId || "",
+      startTime: format(start, "HH:mm"),
+      endTime: format(end, "HH:mm"),
+      skillRoleId: shift.skillRoleId || "",
+      notes: shift.notes || "",
+    });
+    setIsShiftModalOpen(true);
+  };
+
+  const onSubmit = (data: ShiftFormData) => {
+    if (editingShift) {
+      const shiftDate = new Date(editingShift.startTime);
+      updateShiftMutation.mutate({ id: editingShift.id, data, shiftDate });
+    } else if (selectedCell) {
+      createShiftMutation.mutate({
+        ...data,
+        locationId: selectedLocationId,
+        date: selectedCell.date,
+      });
+    }
+  };
+
+  if (!selectedLocationId && locations && locations.length > 0) {
+    setSelectedLocationId(locations[0].id);
+  }
+
+  const weekDays = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
+  }, [currentWeekStart]);
+
+  if (locationsLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AdminHeader pageTitle="Scheduler" showBackButton />
+        <div className="flex items-center justify-center h-[50vh]">
+          <LoadingSpinner />
+        </div>
+      </div>
+    );
+  }
+
+  if (!locations || locations.length === 0) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AdminHeader pageTitle="Scheduler" showBackButton />
+        <div className="max-w-7xl mx-auto p-6">
+          <Card>
+            <CardContent className="py-12 text-center text-muted-foreground">
+              No locations configured. Please add a location first.
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <AdminHeader pageTitle="Scheduler" showBackButton />
+      
+      <div className="max-w-full mx-auto p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div className="flex items-center gap-3">
+            <Select value={selectedLocationId} onValueChange={setSelectedLocationId}>
+              <SelectTrigger className="w-[200px]" data-testid="select-location">
+                <SelectValue placeholder="Select location" />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.map(loc => (
+                  <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="icon" onClick={() => setCurrentWeekStart(w => subWeeks(w, 1))} data-testid="button-prev-week">
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="text-sm font-medium min-w-[180px] text-center">
+                {format(currentWeekStart, "MMM d")} - {format(weekEnd, "MMM d, yyyy")}
+              </span>
+              <Button variant="outline" size="icon" onClick={() => setCurrentWeekStart(w => addWeeks(w, 1))} data-testid="button-next-week">
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          <Button
+            onClick={() => publishMutation.mutate()}
+            disabled={!unpublishedCount?.count || publishMutation.isPending}
+            data-testid="button-publish"
+          >
+            <Send className="h-4 w-4 mr-2" />
+            Publish {unpublishedCount?.count ? `(${unpublishedCount.count})` : ""}
+          </Button>
+        </div>
+
+        <Card className="overflow-hidden">
+          <ScrollArea className="h-[calc(100vh-200px)]">
+            <div className="min-w-[900px]">
+              <table className="w-full border-collapse">
+                <thead className="sticky top-0 z-10 bg-muted">
+                  <tr>
+                    <th className="w-[200px] p-2 text-left text-sm font-medium border-b border-r">Employee</th>
+                    {weekDays.map((day, i) => (
+                      <th 
+                        key={i} 
+                        className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) ? "bg-muted-foreground/20" : ""}`}
+                      >
+                        <div>{DAY_LABELS[i]}</div>
+                        <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
+                        {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="bg-muted/50">
+                    <td className="p-2 text-sm font-medium border-r border-b">
+                      <div className="flex items-center gap-2">
+                        <Plus className="h-4 w-4 text-muted-foreground" />
+                        Open Shifts
+                      </div>
+                    </td>
+                    {weekDays.map((day, i) => {
+                      const shifts = getSchedulesForCell(null, day);
+                      const closed = isLocationClosed(i);
+                      return (
+                        <td 
+                          key={i} 
+                          className={`p-1 border-b min-h-[60px] align-top cursor-pointer ${closed ? "bg-muted-foreground/20" : "hover-elevate"}`}
+                          onClick={() => !closed && handleCellClick(day, null)}
+                          data-testid={`cell-open-${i}`}
+                        >
+                          <div className="space-y-1">
+                            {shifts.map(shift => (
+                              <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                            ))}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+
+                  {employeesByDepartment.map((group, gi) => (
+                    <>
+                      {group.department && (
+                        <tr key={`dept-${gi}`} className="bg-muted/30">
+                          <td colSpan={8} className="p-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b">
+                            {group.department.name}
+                          </td>
+                        </tr>
+                      )}
+                      {group.employees.map(emp => {
+                        const scheduledHours = getScheduledHours(emp.id);
+                        const maxHours = emp.maxWeeklyHours || 40;
+                        return (
+                          <tr key={emp.id} className="group">
+                            <td className="p-2 text-sm border-r border-b">
+                              <div className="font-medium">{emp.fullName}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {scheduledHours.toFixed(1)}/{maxHours}h
+                              </div>
+                            </td>
+                            {weekDays.map((day, i) => {
+                              const shifts = getSchedulesForCell(emp.id, day);
+                              const closed = isLocationClosed(i);
+                              const unavailable = isEmployeeUnavailable(emp.id, i);
+                              
+                              let cellClass = "p-1 border-b min-h-[60px] align-top cursor-pointer ";
+                              if (closed) {
+                                cellClass += "bg-muted-foreground/20";
+                              } else if (unavailable) {
+                                cellClass += "bg-stripes";
+                              } else {
+                                cellClass += "hover-elevate";
+                              }
+
+                              return (
+                                <td 
+                                  key={i} 
+                                  className={cellClass}
+                                  onClick={() => handleCellClick(day, emp.id)}
+                                  data-testid={`cell-${emp.id}-${i}`}
+                                >
+                                  <div className="space-y-1">
+                                    {shifts.map(shift => (
+                                      <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                                    ))}
+                                    {unavailable && shifts.length === 0 && (
+                                      <div className="text-xs text-muted-foreground italic p-1">Unavailable</div>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ScrollArea>
+        </Card>
+      </div>
+
+      <Dialog open={isShiftModalOpen} onOpenChange={setIsShiftModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingShift ? "Edit Shift" : "New Shift"}</DialogTitle>
+            <DialogDescription>
+              {selectedCell && format(selectedCell.date, "EEEE, MMMM d, yyyy")}
+              {editingShift && format(new Date(editingShift.startTime), "EEEE, MMMM d, yyyy")}
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="userId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Assign To</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-employee">
+                          <SelectValue placeholder="Open Shift (Unassigned)" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="">Open Shift</SelectItem>
+                        {employees?.map(emp => (
+                          <SelectItem key={emp.id} value={emp.id}>{emp.fullName}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="startTime"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Start Time</FormLabel>
+                      <FormControl>
+                        <Input type="time" {...field} data-testid="input-start-time" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="endTime"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>End Time</FormLabel>
+                      <FormControl>
+                        <Input type="time" {...field} data-testid="input-end-time" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={form.control}
+                name="skillRoleId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Role/Skill</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-skill-role">
+                          <SelectValue placeholder="No specific role" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="">No specific role</SelectItem>
+                        {skillRoles?.map(role => (
+                          <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Notes</FormLabel>
+                    <FormControl>
+                      <Textarea {...field} placeholder="Optional notes..." data-testid="input-notes" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <DialogFooter className="gap-2">
+                {editingShift && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => deleteShiftMutation.mutate(editingShift.id)}
+                    disabled={deleteShiftMutation.isPending}
+                    data-testid="button-delete-shift"
+                  >
+                    Delete
+                  </Button>
+                )}
+                <Button type="submit" disabled={createShiftMutation.isPending || updateShiftMutation.isPending} data-testid="button-save-shift">
+                  {editingShift ? "Update" : "Create"} Shift
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function ShiftCard({ shift, onClick }: { shift: ScheduleWithRelations; onClick: (e: React.MouseEvent) => void }) {
+  const startTime = format(new Date(shift.startTime), "HH:mm");
+  const endTime = format(new Date(shift.endTime), "HH:mm");
+  const roleColor = shift.skillRole?.color || "#6366f1";
+  const isDraft = !shift.isPublished;
+
+  return (
+    <div
+      onClick={onClick}
+      className={`text-xs p-1.5 rounded-md border cursor-pointer ${isDraft ? "border-dashed opacity-75" : ""}`}
+      style={{ 
+        backgroundColor: `${roleColor}20`,
+        borderColor: roleColor,
+      }}
+      data-testid={`shift-card-${shift.id}`}
+    >
+      <div className="flex items-center gap-1 font-medium">
+        <Clock className="h-3 w-3" />
+        {startTime} - {endTime}
+      </div>
+      {shift.skillRole && (
+        <div className="mt-0.5 truncate" style={{ color: roleColor }}>
+          {shift.skillRole.name}
+        </div>
+      )}
+      {shift.user && !shift.userId && (
+        <div className="mt-0.5 text-muted-foreground truncate">
+          Unassigned
+        </div>
+      )}
+    </div>
+  );
+}
