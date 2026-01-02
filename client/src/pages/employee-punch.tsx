@@ -7,6 +7,7 @@ import { Icon, LatLngBounds } from "leaflet";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeStatusBadge } from "@/components/status-badge";
@@ -240,6 +241,15 @@ export default function EmployeePunchPage() {
     return `${hours}h ${minutes}m`;
   };
 
+  const getInitials = (name: string) => {
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
@@ -275,11 +285,19 @@ export default function EmployeePunchPage() {
     <div className="min-h-screen bg-background flex flex-col">
       <header className="bg-background border-b">
         <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="flex-1" />
-          <h1 className="text-lg font-semibold text-center" data-testid="text-header-status">
-            {status === "not_clocked_in" ? "Clock In" : status === "clocked_in" ? "Working" : "On Break"} - {getStatusText()}
+          <div className="flex items-center gap-2">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={user?.profilePictureUrl || undefined} />
+              <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                {user?.fullName ? getInitials(user.fullName) : "?"}
+              </AvatarFallback>
+            </Avatar>
+            <span className="text-sm font-medium hidden sm:inline">{user?.fullName}</span>
+          </div>
+          <h1 className="text-sm font-semibold text-center" data-testid="text-header-status">
+            {status === "not_clocked_in" ? "Clock In" : status === "clocked_in" ? "Working" : "On Break"}
           </h1>
-          <div className="flex-1 flex justify-end">
+          <div className="flex justify-end">
             <ThemeToggle />
           </div>
         </div>
@@ -472,11 +490,14 @@ export default function EmployeePunchPage() {
         ) : (
           <div className="flex-1 p-4">
             <div className="text-center mb-6 pt-4">
-              <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                <User className="w-10 h-10 text-primary" />
-              </div>
+              <Avatar className="w-20 h-20 mx-auto mb-4">
+                <AvatarImage src={user?.profilePictureUrl || undefined} />
+                <AvatarFallback className="text-2xl bg-primary/10 text-primary">
+                  {user?.fullName ? getInitials(user.fullName) : "?"}
+                </AvatarFallback>
+              </Avatar>
               <h2 className="text-xl font-bold" data-testid="text-employee-name">{user?.fullName}</h2>
-              <p className="text-muted-foreground">{user?.username}</p>
+              <p className="text-muted-foreground">@{user?.username}</p>
             </div>
 
             <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
