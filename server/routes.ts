@@ -843,6 +843,19 @@ export async function registerRoutes(
     }
   });
 
+  // Get upcoming shifts for the current logged-in employee
+  app.get("/api/my-shifts", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      const shifts = await storage.getUpcomingShiftsForUser(req.session.userId);
+      res.json(shifts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch your upcoming shifts" });
+    }
+  });
+
   // Get skill roles for a specific user
   app.get("/api/employees/:id/skill-roles", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {

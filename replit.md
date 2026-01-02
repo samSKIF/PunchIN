@@ -240,3 +240,14 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - New employees automatically get 24-hour availability (00:00 - 23:59) for all 7 days of the week
   - Availability is only changed when manually updated by an admin
   - This ensures all employees are schedulable immediately after creation
+- Dynamic Skill Role Filtering in Shift Modal:
+  - When creating/editing shifts, the Role/Skill dropdown now only shows skills assigned to the selected employee
+  - Dynamically updates when employee selection changes
+  - Shows all skills when no employee is selected (for open/unassigned shifts)
+- Employee Upcoming Shifts Tab:
+  - New "Schedule" tab in employee punch page (accessed via bottom navigation calendar icon)
+  - Shows upcoming published shifts assigned to the logged-in employee
+  - Shifts grouped by day with "Today", "Tomorrow" labels for upcoming dates
+  - Each shift card displays: time range, location, skill role (colored badge), duration, and notes
+  - Empty state when no upcoming shifts are scheduled
+  - API endpoint: GET /api/my-shifts - returns upcoming published shifts for current user

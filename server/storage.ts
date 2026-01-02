@@ -48,6 +48,7 @@ export interface IStorage {
   // Schedule operations
   getSchedulesByUser(userId: string): Promise<Schedule[]>;
   getSchedulesByTenant(tenantId: string): Promise<Schedule[]>;
+  getUpcomingShiftsForUser(userId: string): Promise<Array<Schedule & { location: Location | null; skillRole: SkillRole | null }>>;
   getSchedulesByLocationAndDateRange(locationId: string, startDate: Date, endDate: Date): Promise<Array<Schedule & { user: User | null; skillRole: SkillRole | null }>>;
   getSchedule(id: string): Promise<Schedule | undefined>;
   createSchedule(schedule: InsertSchedule): Promise<Schedule>;
@@ -275,6 +276,31 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(schedules)
       .where(eq(schedules.tenantId, tenantId))
       .orderBy(desc(schedules.startTime));
+  }
+
+  async getUpcomingShiftsForUser(userId: string): Promise<Array<Schedule & { location: Location | null; skillRole: SkillRole | null }>> {
+    const now = new Date();
+    const results = await db.select({
+      schedule: schedules,
+      location: locations,
+      skillRole: skillRoles,
+    })
+    .from(schedules)
+    .leftJoin(locations, eq(schedules.locationId, locations.id))
+    .leftJoin(skillRoles, eq(schedules.skillRoleId, skillRoles.id))
+    .where(and(
+      eq(schedules.userId, userId),
+      eq(schedules.isPublished, true),
+      sql`${schedules.startTime} >= ${now}`
+    ))
+    .orderBy(schedules.startTime)
+    .limit(20);
+
+    return results.map(r => ({
+      ...r.schedule,
+      location: r.location,
+      skillRole: r.skillRole,
+    }));
   }
 
   async createSchedule(schedule: InsertSchedule): Promise<Schedule> {
