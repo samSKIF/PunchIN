@@ -1207,7 +1207,12 @@ export default function TenantAdminDashboard() {
                   </TableHeader>
                   <TableBody>
                     {filteredEmployees.map((employee) => (
-                      <TableRow key={employee.id} data-testid={`row-employee-${employee.id}`}>
+                      <TableRow 
+                        key={employee.id} 
+                        data-testid={`row-employee-${employee.id}`}
+                        className="cursor-pointer hover-elevate"
+                        onClick={() => setLocation(`/admin/employees/${employee.id}`)}
+                      >
                         <TableCell>
                           <div className="flex items-center gap-3">
                             <Avatar>
@@ -1251,7 +1256,10 @@ export default function TenantAdminDashboard() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleEditEmployee(employee)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleEditEmployee(employee);
+                              }}
                               data-testid={`button-edit-employee-${employee.id}`}
                             >
                               <Pencil className="h-4 w-4" />

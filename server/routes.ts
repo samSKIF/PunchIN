@@ -816,6 +816,45 @@ export async function registerRoutes(
     }
   });
 
+  // Get time entries for a specific employee (admin/manager view)
+  app.get("/api/employees/:id/time-entries", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const employee = await storage.getUser(req.params.id);
+      if (!employee || employee.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      // Team Manager permission check
+      if (req.session.role === "manager") {
+        const currentUser = await storage.getUser(req.session.userId!);
+        
+        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES") {
+          if (employee.departmentId !== currentUser?.departmentId) {
+            return res.status(403).json({ error: "You can only view employees in your department" });
+          }
+        }
+      }
+      
+      const limit = parseInt(req.query.limit as string) || 50;
+      const entries = await storage.getTimeEntriesByUser(req.params.id, limit);
+      
+      // Enrich with location info
+      const entriesWithLocation = await Promise.all(
+        entries.map(async (entry) => {
+          let location = null;
+          if (entry.locationId) {
+            location = await storage.getLocation(entry.locationId);
+          }
+          return { ...entry, location };
+        })
+      );
+      
+      res.json(entriesWithLocation);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch time entries" });
+    }
+  });
+
   // Get active time entries for tenant (admin/manager dashboard)
   app.get("/api/time-entries/active", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {

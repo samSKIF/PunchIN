@@ -12,6 +12,7 @@ import TenantAdminDashboard from "@/pages/tenant-admin-dashboard";
 import LocationsPage from "@/pages/locations";
 import DepartmentsPage from "@/pages/departments";
 import EmployeePunchPage from "@/pages/employee-punch";
+import EmployeeProfilePage from "@/pages/employee-profile";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ 
@@ -73,6 +74,14 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={DepartmentsPage} 
+            allowedRoles={["tenant_admin", "manager"]} 
+          />
+        )}
+      </Route>
+      <Route path="/admin/employees/:id">
+        {() => (
+          <ProtectedRoute 
+            component={EmployeeProfilePage} 
             allowedRoles={["tenant_admin", "manager"]} 
           />
         )}
