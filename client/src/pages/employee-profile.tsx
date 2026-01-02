@@ -89,6 +89,12 @@ export default function EmployeeProfilePage() {
 
   const { data: employee, isLoading: isLoadingEmployee } = useQuery<EmployeeWithDepartment>({
     queryKey: ["/api/employees", id],
+    queryFn: async () => {
+      const response = await fetch(`/api/employees/${id}`);
+      if (!response.ok) throw new Error("Failed to fetch employee");
+      return response.json();
+    },
+    enabled: !!id,
   });
 
   const { data: timeEntries, isLoading: isLoadingEntries } = useQuery<TimeEntryWithLocation[]>({
