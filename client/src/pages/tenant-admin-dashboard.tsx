@@ -26,12 +26,14 @@ import { EmptyState } from "@/components/empty-state";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { User, Department, TimeEntry, Location, SkillRole } from "@shared/schema";
+import type { User, TimeEntry, Location, SkillRole } from "@shared/schema";
 
 interface ActiveTimeEntry extends TimeEntry {
   user: User;
   location: Location | null;
 }
+
+type SafeEmployee = Omit<User, 'passwordHash' | 'pinHash'>;
 
 function formatDuration(startTime: Date): string {
   const now = new Date();
@@ -54,7 +56,6 @@ const createEmployeeSchema = z.object({
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
   role: z.enum(["employee", "manager"]),
-  departmentId: z.string().optional(),
   jobTitle: z.string().optional(),
   hiringDate: z.string().optional(),
   profilePictureUrl: z.string().optional(),
@@ -81,7 +82,6 @@ const editEmployeeSchema = z.object({
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
   role: z.enum(["employee", "manager"]),
-  departmentId: z.string().optional(),
   jobTitle: z.string().optional(),
   hiringDate: z.string().optional(),
   profilePictureUrl: z.string().optional(),
@@ -102,9 +102,6 @@ const editEmployeeSchema = z.object({
 
 type EditEmployeeForm = z.infer<typeof editEmployeeSchema>;
 
-interface EmployeeWithDept extends User {
-  department?: Department | null;
-}
 
 export default function TenantAdminDashboard() {
   const [, setLocation] = useLocation();
@@ -112,9 +109,8 @@ export default function TenantAdminDashboard() {
   const { user, tenant, logout } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [selectedEmployee, setSelectedEmployee] = useState<EmployeeWithDept | null>(null);
+  const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [newEmployeePin, setNewEmployeePin] = useState<string | null>(null);
   const [newManagerPassword, setNewManagerPassword] = useState<string | null>(null);
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
@@ -127,12 +123,8 @@ export default function TenantAdminDashboard() {
   
   const isAdmin = user?.role === "tenant_admin";
 
-  const { data: employees, isLoading } = useQuery<EmployeeWithDept[]>({
+  const { data: employees, isLoading } = useQuery<User[]>({
     queryKey: ["/api/employees"],
-  });
-
-  const { data: departments } = useQuery<Department[]>({
-    queryKey: ["/api/departments"],
   });
 
   const { data: locations } = useQuery<Location[]>({
@@ -200,7 +192,6 @@ export default function TenantAdminDashboard() {
       email: "",
       phone: "",
       role: "employee",
-      departmentId: "",
       jobTitle: "",
       hiringDate: "",
       profilePictureUrl: "",
@@ -220,7 +211,6 @@ export default function TenantAdminDashboard() {
       email: "",
       phone: "",
       role: "employee",
-      departmentId: "",
       jobTitle: "",
       hiringDate: "",
       profilePictureUrl: "",
@@ -243,7 +233,6 @@ export default function TenantAdminDashboard() {
         email: selectedEmployee.email || "",
         phone: selectedEmployee.phone || "",
         role: selectedEmployee.role as "employee" | "manager",
-        departmentId: selectedEmployee.departmentId || "",
         jobTitle: selectedEmployee.jobTitle || "",
         hiringDate: selectedEmployee.hiringDate ? new Date(selectedEmployee.hiringDate).toISOString().split("T")[0] : "",
         profilePictureUrl: selectedEmployee.profilePictureUrl || "",
@@ -341,7 +330,7 @@ export default function TenantAdminDashboard() {
     editForm.reset();
   };
 
-  const handleEditEmployee = (employee: EmployeeWithDept) => {
+  const handleEditEmployee = (employee: SafeEmployee) => {
     setSelectedEmployee(employee);
     setRegeneratedPin(null);
     setEditFormTab("role");
@@ -407,10 +396,7 @@ export default function TenantAdminDashboard() {
   const filteredEmployees = employees?.filter((employee) => {
     const matchesSearch = employee.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       employee.username.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesDepartment = departmentFilter === "all" || 
-      (departmentFilter === "none" && !employee.departmentId) ||
-      employee.departmentId === departmentFilter;
-    return matchesSearch && matchesDepartment;
+    return matchesSearch;
   });
 
   const getInitials = (name: string) => {
@@ -537,35 +523,6 @@ export default function TenantAdminDashboard() {
               )}
             />
           )}
-
-          <FormField
-            control={formInstance.control}
-            name="departmentId"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Department</FormLabel>
-                <Select 
-                  onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
-                  value={field.value || "none"}
-                >
-                  <FormControl>
-                    <SelectTrigger data-testid={isEdit ? "select-edit-department" : "select-department"}>
-                      <SelectValue placeholder="Select department" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="none">No Department</SelectItem>
-                    {departments?.map((dept) => (
-                      <SelectItem key={dept.id} value={dept.id}>
-                        {dept.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
 
           <FormField
             control={formInstance.control}
@@ -1135,7 +1092,7 @@ export default function TenantAdminDashboard() {
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium truncate">{employee.fullName}</p>
                             <p className="text-xs text-muted-foreground">
-                              {employee.department?.name || "No department"}
+                              {employee.jobTitle || "No job title"}
                             </p>
                           </div>
                         </div>
@@ -1214,20 +1171,6 @@ export default function TenantAdminDashboard() {
                   data-testid="input-search-employees"
                 />
               </div>
-              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-                <SelectTrigger className="w-full md:w-[200px]" data-testid="select-department-filter">
-                  <SelectValue placeholder="Filter by department" />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  <SelectItem value="all">All Departments</SelectItem>
-                  <SelectItem value="none">No Department</SelectItem>
-                  {departments?.map((dept) => (
-                    <SelectItem key={dept.id} value={dept.id}>
-                      {dept.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
 
             {isLoading ? (
@@ -1239,7 +1182,7 @@ export default function TenantAdminDashboard() {
                     <TableRow>
                       <TableHead>Employee</TableHead>
                       <TableHead className="hidden md:table-cell">Username</TableHead>
-                      <TableHead className="hidden md:table-cell">Department</TableHead>
+                      <TableHead className="hidden md:table-cell">Job Title</TableHead>
                       <TableHead className="hidden lg:table-cell">Contact</TableHead>
                       <TableHead>Status</TableHead>
                       {isAdmin && <TableHead className="w-[80px]">Actions</TableHead>}
@@ -1275,7 +1218,7 @@ export default function TenantAdminDashboard() {
                           <span className="text-muted-foreground">@{employee.username}</span>
                         </TableCell>
                         <TableCell className="hidden md:table-cell">
-                          {employee.department?.name || (
+                          {employee.jobTitle || (
                             <span className="text-muted-foreground">-</span>
                           )}
                         </TableCell>

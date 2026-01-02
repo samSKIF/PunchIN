@@ -29,7 +29,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { WeeklyScheduleEditor, getDefaultSchedule } from "@/components/weekly-schedule-editor";
-import type { User as UserType, TimeEntry, Location, Department, SkillRole, EmployeeAvailability, DayOfWeek } from "@shared/schema";
+import type { User as UserType, TimeEntry, Location, SkillRole, EmployeeAvailability, DayOfWeek } from "@shared/schema";
 
 interface DaySchedule {
   dayOfWeek: DayOfWeek;
@@ -44,7 +44,6 @@ const editEmployeeSchema = z.object({
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
   role: z.enum(["employee", "manager"]),
-  departmentId: z.string().optional(),
   jobTitle: z.string().optional(),
   hiringDate: z.string().optional(),
   profilePictureUrl: z.string().optional(),
@@ -64,9 +63,7 @@ const editEmployeeSchema = z.object({
 
 type EditEmployeeForm = z.infer<typeof editEmployeeSchema>;
 
-interface EmployeeWithDepartment extends Omit<UserType, 'passwordHash' | 'pinHash'> {
-  department: Department | null;
-}
+type SafeEmployee = Omit<UserType, 'passwordHash' | 'pinHash'>;
 
 interface TimeEntryWithLocation extends TimeEntry {
   location: Location | null;
@@ -141,7 +138,7 @@ export default function EmployeeProfilePage() {
 
   const isAdmin = user?.role === "tenant_admin";
 
-  const { data: employee, isLoading: isLoadingEmployee } = useQuery<EmployeeWithDepartment>({
+  const { data: employee, isLoading: isLoadingEmployee } = useQuery<SafeEmployee>({
     queryKey: ["/api/employees", id],
     queryFn: async () => {
       const response = await fetch(`/api/employees/${id}`);
@@ -159,10 +156,6 @@ export default function EmployeeProfilePage() {
       return response.json();
     },
     enabled: !!id,
-  });
-
-  const { data: departments } = useQuery<Department[]>({
-    queryKey: ["/api/departments"],
   });
 
   const { data: employeeSkillRoles } = useQuery<SkillRole[]>({
@@ -276,7 +269,6 @@ export default function EmployeeProfilePage() {
       email: "",
       phone: "",
       role: "employee",
-      departmentId: "",
       jobTitle: "",
       hiringDate: "",
       profilePictureUrl: "",
@@ -297,7 +289,6 @@ export default function EmployeeProfilePage() {
         email: employee.email || "",
         phone: employee.phone || "",
         role: employee.role as "employee" | "manager",
-        departmentId: employee.departmentId || "",
         jobTitle: employee.jobTitle || "",
         hiringDate: employee.hiringDate ? new Date(employee.hiringDate).toISOString().split("T")[0] : "",
         profilePictureUrl: employee.profilePictureUrl || "",
@@ -530,7 +521,6 @@ export default function EmployeeProfilePage() {
               <p className="text-muted-foreground mt-1">
                 @{employee.username}
                 {employee.jobTitle && ` • ${employee.jobTitle}`}
-                {employee.department && ` • ${employee.department.name}`}
               </p>
             </div>
           </div>
@@ -668,15 +658,9 @@ export default function EmployeeProfilePage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <p className="text-xs text-muted-foreground uppercase tracking-wider">Job Title</p>
-                        <p className="font-medium">{employee.jobTitle || "Not specified"}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground uppercase tracking-wider">Department</p>
-                        <p className="font-medium">{employee.department?.name || "Not assigned"}</p>
-                      </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase tracking-wider">Job Title</p>
+                      <p className="font-medium">{employee.jobTitle || "Not specified"}</p>
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
@@ -1083,32 +1067,6 @@ export default function EmployeeProfilePage() {
                         )}
                       />
                     )}
-
-                    <FormField
-                      control={editForm.control}
-                      name="departmentId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Department</FormLabel>
-                          <Select onValueChange={(val) => field.onChange(val === "none" ? "" : val)} value={field.value || "none"}>
-                            <FormControl>
-                              <SelectTrigger data-testid="select-edit-department">
-                                <SelectValue placeholder="Select department" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              <SelectItem value="none">No Department</SelectItem>
-                              {departments?.map((dept) => (
-                                <SelectItem key={dept.id} value={dept.id}>
-                                  {dept.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
 
                     <FormField
                       control={editForm.control}

@@ -1,4 +1,4 @@
-import { Clock, Settings, Building, MapPin, Tag, LogOut, ArrowLeft, Link2, Check, CalendarDays } from "lucide-react";
+import { Clock, Settings, MapPin, Tag, LogOut, ArrowLeft, Link2, Check, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -158,10 +158,6 @@ export function AdminHeader({
             <DropdownMenuContent align="end">
               {isAdmin && (
                 <>
-                  <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
-                    <Building className="h-4 w-4 mr-2" />
-                    Departments
-                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
                     <MapPin className="h-4 w-4 mr-2" />
                     Locations

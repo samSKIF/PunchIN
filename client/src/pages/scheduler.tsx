@@ -19,7 +19,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import type { User, Location, Department, SkillRole, Schedule, LocationOperatingHours, EmployeeAvailability } from "@shared/schema";
+import type { User, Location, SkillRole, Schedule, LocationOperatingHours, EmployeeAvailability } from "@shared/schema";
 
 const DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -63,10 +63,6 @@ export default function SchedulerPage() {
 
   const { data: locations, isLoading: locationsLoading } = useQuery<Location[]>({
     queryKey: ["/api/locations"],
-  });
-
-  const { data: departments } = useQuery<Department[]>({
-    queryKey: ["/api/departments"],
   });
 
   const { data: employees } = useQuery<User[]>({
@@ -234,38 +230,6 @@ export default function SchedulerPage() {
     },
   });
 
-  const employeesByDepartment = useMemo(() => {
-    if (!employees || !departments) return [];
-    
-    const grouped: { department: Department | null; employees: User[] }[] = [];
-    const deptMap = new Map<string, Department>();
-    departments.forEach(d => deptMap.set(d.id, d));
-
-    const withDept: User[] = [];
-    const withoutDept: User[] = [];
-
-    employees.forEach(e => {
-      if (e.departmentId) withDept.push(e);
-      else withoutDept.push(e);
-    });
-
-    const deptGroups = new Map<string, User[]>();
-    withDept.forEach(e => {
-      const list = deptGroups.get(e.departmentId!) || [];
-      list.push(e);
-      deptGroups.set(e.departmentId!, list);
-    });
-
-    deptGroups.forEach((emps, deptId) => {
-      grouped.push({ department: deptMap.get(deptId) || null, employees: emps });
-    });
-
-    if (withoutDept.length > 0) {
-      grouped.push({ department: null, employees: withoutDept });
-    }
-
-    return grouped;
-  }, [employees, departments]);
 
   const getSchedulesForCell = (userId: string | null, date: Date): ScheduleWithRelations[] => {
     if (!schedules) return [];
@@ -467,63 +431,52 @@ export default function SchedulerPage() {
                     })}
                   </tr>
 
-                  {employeesByDepartment.map((group, gi) => (
-                    <>
-                      {group.department && (
-                        <tr key={`dept-${gi}`} className="bg-muted/30">
-                          <td colSpan={8} className="p-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b">
-                            {group.department.name}
-                          </td>
-                        </tr>
-                      )}
-                      {group.employees.map(emp => {
-                        const scheduledHours = getScheduledHours(emp.id);
-                        const maxHours = emp.maxWeeklyHours || 40;
-                        return (
-                          <tr key={emp.id} className="group">
-                            <td className="p-2 text-sm border-r border-b">
-                              <div className="font-medium">{emp.fullName}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {scheduledHours.toFixed(1)}/{maxHours}h
+                  {employees?.map(emp => {
+                    const scheduledHours = getScheduledHours(emp.id);
+                    const maxHours = emp.maxWeeklyHours || 40;
+                    return (
+                      <tr key={emp.id} className="group">
+                        <td className="p-2 text-sm border-r border-b">
+                          <div className="font-medium">{emp.fullName}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {scheduledHours.toFixed(1)}/{maxHours}h
+                          </div>
+                        </td>
+                        {weekDays.map((day, i) => {
+                          const shifts = getSchedulesForCell(emp.id, day);
+                          const closed = isLocationClosed(i);
+                          const unavailable = isEmployeeUnavailable(emp.id, i);
+                          
+                          let cellClass = "p-1 border-b min-h-[60px] align-top cursor-pointer ";
+                          if (closed) {
+                            cellClass += "bg-muted-foreground/20";
+                          } else if (unavailable) {
+                            cellClass += "bg-stripes";
+                          } else {
+                            cellClass += "hover-elevate";
+                          }
+
+                          return (
+                            <td 
+                              key={i} 
+                              className={cellClass}
+                              onClick={() => handleCellClick(day, emp.id)}
+                              data-testid={`cell-${emp.id}-${i}`}
+                            >
+                              <div className="space-y-1">
+                                {shifts.map(shift => (
+                                  <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                                ))}
+                                {unavailable && shifts.length === 0 && (
+                                  <div className="text-xs text-muted-foreground italic p-1">Unavailable</div>
+                                )}
                               </div>
                             </td>
-                            {weekDays.map((day, i) => {
-                              const shifts = getSchedulesForCell(emp.id, day);
-                              const closed = isLocationClosed(i);
-                              const unavailable = isEmployeeUnavailable(emp.id, i);
-                              
-                              let cellClass = "p-1 border-b min-h-[60px] align-top cursor-pointer ";
-                              if (closed) {
-                                cellClass += "bg-muted-foreground/20";
-                              } else if (unavailable) {
-                                cellClass += "bg-stripes";
-                              } else {
-                                cellClass += "hover-elevate";
-                              }
-
-                              return (
-                                <td 
-                                  key={i} 
-                                  className={cellClass}
-                                  onClick={() => handleCellClick(day, emp.id)}
-                                  data-testid={`cell-${emp.id}-${i}`}
-                                >
-                                  <div className="space-y-1">
-                                    {shifts.map(shift => (
-                                      <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
-                                    ))}
-                                    {unavailable && shifts.length === 0 && (
-                                      <div className="text-xs text-muted-foreground italic p-1">Unavailable</div>
-                                    )}
-                                  </div>
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        );
-                      })}
-                    </>
-                  ))}
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

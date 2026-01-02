@@ -120,16 +120,11 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - identityDocumentNumber: ID document number
   - identityDocumentUrl: Scanned ID document URL
   - managerViewScope: OWN_TEAM | ALL_EMPLOYEES (controls manager permissions)
-- Implemented Team Manager Logic:
-  - Managers with OWN_TEAM scope can only view employees in their department
-  - Managers with ALL_EMPLOYEES scope can view all employees
-  - Tenant admins always see all employees
 - Updated employee form with sections: Personal Details, Identification, Work & Role
 - Added dynamic email validation (required for Manager/Admin roles, optional for Employee)
 - Added file upload fields for profile pictures and ID document scans
-- Added department filter on employee list page
 - Case-insensitive username lookup for employee login
-- Role-based UI: Managers can view but not add/edit/delete employees, locations, departments
+- Role-based UI: Managers can view but not add/edit/delete employees, locations
 - Auto location assignment: When only one location is configured, all employees are automatically assigned to it for clock-in. Multiple locations require scheduler-based assignment (future feature)
 - Employees can now access locations list for punch page display
 - Admin/Manager Dashboard with real-time tracking cards:
@@ -200,7 +195,7 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
     - Credential counter updated on each authentication to prevent replay attacks
 - Visual Scheduler (Roster View):
   - New page at /admin/scheduler accessible by Admin and Manager
-  - Weekly grid view showing employees by department
+  - Weekly grid view showing flat list of employees (no department grouping)
   - Location selector to view schedules for specific locations
   - Date navigation (previous/next week)
   - Schedules table extended with:
@@ -224,3 +219,9 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
     - PATCH /api/scheduler/shifts/:id - Update shift
     - DELETE /api/scheduler/shifts/:id - Delete shift
     - POST /api/scheduler/:locationId/publish - Publish all drafts
+- Department Removal:
+  - Removed departments table and all department-related functionality
+  - Employee lists now display as flat lists without department grouping
+  - Employee cards in dashboard show job title instead of department
+  - Scheduler displays employees in a flat list without department headers
+  - Manager view scope fields remain but are no longer department-based
