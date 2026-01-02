@@ -110,7 +110,7 @@ export default function EmployeePunchPage() {
     queryKey: ["/api/locations"],
   });
 
-  const { data: mySkillRoles } = useQuery<SkillRole[]>({
+  const { data: mySkillRoles } = useQuery<Array<{ skillRoleId: string; skillRole: SkillRole }>>({
     queryKey: ["/api/my-skill-roles"],
   });
 
