@@ -4,7 +4,7 @@ import { format, formatDistanceToNow, differenceInMinutes, differenceInHours } f
 import { 
   ArrowLeft, Clock, MapPin, Building, Calendar, Mail, Phone, 
   User, Briefcase, DollarSign, Timer, Coffee, LogIn, LogOut,
-  FileText, BadgeCheck, TrendingUp
+  FileText, BadgeCheck, TrendingUp, Settings
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { ActiveBadge } from "@/components/status-badge";
@@ -200,22 +201,24 @@ export default function EmployeeProfilePage() {
             >
               Employees
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setLocation("/admin/departments")}
-              data-testid="nav-departments"
-            >
-              Departments
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setLocation("/admin/locations")}
-              data-testid="nav-locations"
-            >
-              Locations
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" data-testid="nav-settings">
+                  <Settings className="h-4 w-4 mr-2" />
+                  Settings
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
+                  <Building className="h-4 w-4 mr-2" />
+                  Departments
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
+                  <MapPin className="h-4 w-4 mr-2" />
+                  Locations
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />

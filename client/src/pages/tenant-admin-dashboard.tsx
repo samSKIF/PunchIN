@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2 } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2, Settings } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -774,22 +775,24 @@ export default function TenantAdminDashboard() {
             >
               Employees
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => window.location.href = "/admin/departments"}
-              data-testid="nav-departments"
-            >
-              Departments
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => window.location.href = "/admin/locations"}
-              data-testid="nav-locations"
-            >
-              Locations
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" data-testid="nav-settings">
+                  <Settings className="h-4 w-4 mr-2" />
+                  Settings
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
+                  <Building className="h-4 w-4 mr-2" />
+                  Departments
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
+                  <MapPin className="h-4 w-4 mr-2" />
+                  Locations
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </nav>
           <div className="flex items-center gap-2">
             {employeeLoginUrl && (
