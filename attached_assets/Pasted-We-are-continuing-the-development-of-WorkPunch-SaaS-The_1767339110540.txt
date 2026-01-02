@@ -1,0 +1,32 @@
+We are continuing the development of "WorkPunch SaaS". The next critical phase is implementing Multi-Location support and Geofencing.
+
+**Goal:** Allow Tenant Admins to manage physical work sites and ensure Employees can only "Punch In" when they are physically within 50 meters of their assigned location.
+
+**1. Database Schema Updates:**
+- Create a new model/table: `Location`.
+  - Fields: `id`, `tenant_id`, `name`, `address`, `latitude` (Float), `longitude` (Float), `radius` (default 50m).
+- Update `Schedule` model:
+  - Add `location_id` (Foreign Key linked to Location).
+- Update `TimeEntries` model:
+  - Add `punch_in_lat`, `punch_in_long` (to store where they actually were when they punched).
+
+**2. Tenant Admin Features (Location Management):**
+- Create a "Locations" page for Tenant Admins.
+- **Map Integration:** Use `react-leaflet` (OpenStreetMap) for a free, no-API-key solution.
+- **Action:** Allow the Admin to click on the map to drop a pin, which auto-fills the Latitude/Longitude fields, and save the Location.
+
+**3. Updated Scheduling Interface:**
+- Update the "Assign Schedule" modal/form.
+- When assigning a shift to an employee, add a dropdown to select the `Location` for that specific shift.
+
+**4. Employee Geofencing Logic (Critical):**
+- On the Employee Dashboard (Mobile View):
+  - When the user opens the app, request Browser Geolocation permissions.
+  - **Logic:** Compare the user's current GPS coordinates with the `Location` coordinates of their scheduled shift.
+  - **Constraint:** Disable/Grey out the "Punch In" button if the distance is > 50 meters. Show a message: "You are too far from your work location."
+  - Use a library like `geolib` or the Haversine formula for accurate distance calculation.
+
+**5. Verification:**
+- When the Punch In API request is sent, include the user's coordinates in the payload and save them to `TimeEntries` for audit purposes.
+
+Please implement these schema changes, the Location management UI, and the geofenced punch-in logic.

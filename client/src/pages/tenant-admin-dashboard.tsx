@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -151,13 +151,22 @@ export default function TenantAdminDashboard() {
               Manage your team members and their access
             </p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={handleCloseDialog}>
-            <DialogTrigger asChild>
-              <Button onClick={() => setIsDialogOpen(true)} data-testid="button-add-employee">
-                <Plus className="h-4 w-4 mr-2" />
-                Add Employee
-              </Button>
-            </DialogTrigger>
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="outline" 
+              onClick={() => window.location.href = "/admin/locations"}
+              data-testid="button-manage-locations"
+            >
+              <MapPin className="h-4 w-4 mr-2" />
+              Locations
+            </Button>
+            <Dialog open={isDialogOpen} onOpenChange={handleCloseDialog}>
+              <DialogTrigger asChild>
+                <Button onClick={() => setIsDialogOpen(true)} data-testid="button-add-employee">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Employee
+                </Button>
+              </DialogTrigger>
             <DialogContent className="max-w-md">
               {newEmployeePin ? (
                 <>
@@ -272,6 +281,7 @@ export default function TenantAdminDashboard() {
               )}
             </DialogContent>
           </Dialog>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">

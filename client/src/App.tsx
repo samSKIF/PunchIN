@@ -8,6 +8,7 @@ import { FullPageLoader } from "@/components/loading-spinner";
 import LoginPage from "@/pages/login";
 import SuperAdminDashboard from "@/pages/super-admin-dashboard";
 import TenantAdminDashboard from "@/pages/tenant-admin-dashboard";
+import LocationsPage from "@/pages/locations";
 import EmployeePunchPage from "@/pages/employee-punch";
 import NotFound from "@/pages/not-found";
 
@@ -53,6 +54,14 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={TenantAdminDashboard} 
+            allowedRoles={["tenant_admin"]} 
+          />
+        )}
+      </Route>
+      <Route path="/admin/locations">
+        {() => (
+          <ProtectedRoute 
+            component={LocationsPage} 
             allowedRoles={["tenant_admin"]} 
           />
         )}
