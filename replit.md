@@ -66,6 +66,7 @@ Super Admin (pre-seeded):
 ### Time Entries (Authenticated users)
 - `GET /api/time-entries/current` - Get current clock status
 - `GET /api/time-entries/recent` - Get recent entries
+- `GET /api/time-entries/active` - Get active entries for tenant (admin/manager dashboard)
 - `POST /api/time-entries/clock_in` - Clock in
 - `POST /api/time-entries/clock_out` - Clock out
 - `POST /api/time-entries/start_break` - Start break
@@ -130,3 +131,9 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
 - Case-insensitive username lookup for employee login
 - Role-based UI: Managers can view but not add/edit/delete employees, locations, departments
 - Auto location assignment: When only one location is configured, all employees are automatically assigned to it for clock-in. Multiple locations require scheduler-based assignment (future feature)
+- Employees can now access locations list for punch page display
+- Admin/Manager Dashboard with real-time tracking cards:
+  - Total Employees card with active accounts count
+  - Locations card showing employee count per location
+  - Currently Working card with active/on-break breakdown
+  - Live Time Tracking section showing clocked-in employees with status, duration, and location

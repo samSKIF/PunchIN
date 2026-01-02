@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,27 @@ import { EmptyState } from "@/components/empty-state";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { User, Department } from "@shared/schema";
+import type { User, Department, TimeEntry, Location } from "@shared/schema";
+
+interface ActiveTimeEntry extends TimeEntry {
+  user: User;
+  location: Location | null;
+}
+
+function formatDuration(startTime: Date): string {
+  const now = new Date();
+  const diff = now.getTime() - new Date(startTime).getTime();
+  const hours = Math.floor(diff / (1000 * 60 * 60));
+  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+  return `${minutes}m`;
+}
+
+function formatTime(date: Date | string): string {
+  return new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 const createEmployeeSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
@@ -102,6 +123,15 @@ export default function TenantAdminDashboard() {
 
   const { data: departments } = useQuery<Department[]>({
     queryKey: ["/api/departments"],
+  });
+
+  const { data: locations } = useQuery<Location[]>({
+    queryKey: ["/api/locations"],
+  });
+
+  const { data: activeTimeEntries } = useQuery<ActiveTimeEntry[]>({
+    queryKey: ["/api/time-entries/active"],
+    refetchInterval: 30000,
   });
 
   const createEmployeeMutation = useMutation({
@@ -318,7 +348,14 @@ export default function TenantAdminDashboard() {
   const stats = {
     total: employees?.length || 0,
     active: employees?.filter((e) => e.isActive).length || 0,
+    clockedIn: activeTimeEntries?.filter((e) => e.status === "clocked_in").length || 0,
+    onBreak: activeTimeEntries?.filter((e) => e.status === "on_break").length || 0,
   };
+
+  const locationStats = locations?.map(loc => ({
+    ...loc,
+    clockedInCount: activeTimeEntries?.filter(e => e.locationId === loc.id).length || 0,
+  })) || [];
 
   const renderEmployeeForm = (formInstance: typeof form | typeof editForm, isEdit: boolean) => {
     const role = isEdit ? watchedEditRole : watchedRole;
@@ -792,24 +829,143 @@ export default function TenantAdminDashboard() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Total Employees</CardDescription>
+              <CardDescription className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                Total Employees
+              </CardDescription>
               <CardTitle className="text-4xl font-bold" data-testid="stat-total-employees">
                 {stats.total}
               </CardTitle>
             </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                {stats.active} active accounts
+              </p>
+            </CardContent>
           </Card>
+
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Active Employees</CardDescription>
-              <CardTitle className="text-4xl font-bold text-green-600" data-testid="stat-active-employees">
-                {stats.active}
+              <CardDescription className="flex items-center gap-2">
+                <MapPin className="h-4 w-4" />
+                Locations
+              </CardDescription>
+              <CardTitle className="text-4xl font-bold" data-testid="stat-locations">
+                {locations?.length || 0}
               </CardTitle>
             </CardHeader>
+            <CardContent>
+              <div className="space-y-1">
+                {locationStats.length > 0 ? (
+                  locationStats.slice(0, 3).map(loc => (
+                    <div key={loc.id} className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground truncate">{loc.name}</span>
+                      <Badge variant="secondary" className="ml-2">
+                        {loc.clockedInCount} working
+                      </Badge>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">No locations configured</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-2">
+                <Clock className="h-4 w-4" />
+                Currently Working
+              </CardDescription>
+              <CardTitle className="text-4xl font-bold" data-testid="stat-clocked-in">
+                {stats.clockedIn + stats.onBreak}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-4 text-sm">
+                <span className="flex items-center gap-1 text-green-600">
+                  <PlayCircle className="h-3 w-3" />
+                  {stats.clockedIn} active
+                </span>
+                <span className="flex items-center gap-1 text-amber-600">
+                  <Coffee className="h-3 w-3" />
+                  {stats.onBreak} on break
+                </span>
+              </div>
+            </CardContent>
           </Card>
         </div>
+
+        {activeTimeEntries && activeTimeEntries.length > 0 && (
+          <Card className="mb-8">
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Clock className="h-5 w-5" />
+                Live Time Tracking
+              </CardTitle>
+              <CardDescription>
+                Employees currently clocked in
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {activeTimeEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center gap-3 p-3 rounded-lg border bg-card"
+                    data-testid={`card-active-entry-${entry.id}`}
+                  >
+                    <Avatar className="h-10 w-10">
+                      <AvatarImage src={entry.user.profilePictureUrl || undefined} />
+                      <AvatarFallback className="text-sm">
+                        {getInitials(entry.user.fullName)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium truncate">{entry.user.fullName}</p>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>In: {formatTime(entry.clockInTime)}</span>
+                        {entry.location && (
+                          <>
+                            <span className="text-muted-foreground/50">|</span>
+                            <span className="truncate">{entry.location.name}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <Badge
+                        variant={entry.status === "on_break" ? "secondary" : "default"}
+                        className={entry.status === "clocked_in" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : ""}
+                      >
+                        {entry.status === "on_break" ? (
+                          <span className="flex items-center gap-1">
+                            <Coffee className="h-3 w-3" />
+                            Break
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <PlayCircle className="h-3 w-3" />
+                            Active
+                          </span>
+                        )}
+                      </Badge>
+                      <p className="text-xs text-muted-foreground mt-1 font-mono">
+                        {entry.status === "on_break" && entry.breakStart
+                          ? formatDuration(entry.breakStart)
+                          : formatDuration(entry.clockInTime)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         <div className="flex flex-col md:flex-row gap-4 mb-6">
           <div className="relative flex-1">
