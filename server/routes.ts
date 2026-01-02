@@ -24,21 +24,38 @@ const RP_ORIGIN = process.env.REPLIT_DEV_DOMAIN
   : `http://localhost:5000`;
 
 // In-memory storage for WebAuthn challenges (expires after 5 minutes)
-const webauthnChallenges = new Map<string, { challenge: string; expires: number }>();
+// Keyed by a random token that is returned to the client
+const webauthnChallenges = new Map<string, { 
+  challenge: string; 
+  userId: string;
+  tenantId: string | null;
+  expires: number;
+}>();
 
-function storeChallenge(key: string, challenge: string) {
-  webauthnChallenges.set(key, { challenge, expires: Date.now() + 5 * 60 * 1000 });
+function generateChallengeToken(): string {
+  return crypto.randomUUID();
 }
 
-function getAndDeleteChallenge(key: string): string | undefined {
-  const data = webauthnChallenges.get(key);
+function storeChallenge(token: string, challenge: string, userId: string, tenantId: string | null) {
+  webauthnChallenges.set(token, { 
+    challenge, 
+    userId,
+    tenantId,
+    expires: Date.now() + 5 * 60 * 1000 
+  });
+}
+
+function getAndDeleteChallenge(token: string): { challenge: string; userId: string; tenantId: string | null } | undefined {
+  const data = webauthnChallenges.get(token);
   if (!data || data.expires < Date.now()) {
-    webauthnChallenges.delete(key);
+    webauthnChallenges.delete(token);
     return undefined;
   }
-  webauthnChallenges.delete(key);
-  return data.challenge;
+  webauthnChallenges.delete(token);
+  return { challenge: data.challenge, userId: data.userId, tenantId: data.tenantId };
 }
+
+import crypto from "crypto";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
@@ -254,6 +271,7 @@ export async function registerRoutes(
   });
 
   // Check available auth methods for an employee
+  // SECURITY: Does NOT expose userId to prevent enumeration/spoofing attacks
   app.post("/api/auth/check-methods", async (req, res) => {
     try {
       const { companyCode, username } = req.body;
@@ -275,11 +293,11 @@ export async function registerRoutes(
 
       const hasWebauthn = await storage.hasUserWebauthnCredentials(user.id);
 
+      // SECURITY: Do NOT expose userId - client must use companyCode+username for auth
       res.json({
         hasPin: !!user.pinHash,
         hasPassword: !!user.passwordHash,
         hasWebauthn,
-        userId: user.id, // Needed for WebAuthn authentication
       });
     } catch (error) {
       res.status(500).json({ error: "Failed to check auth methods" });
@@ -289,6 +307,7 @@ export async function registerRoutes(
   // ==================== WebAuthn Registration ====================
 
   // Begin WebAuthn registration (requires authenticated user)
+  // SECURITY: Uses session-based user verification, not client-provided userId
   app.post("/api/auth/webauthn/register/begin", requireAuth, async (req, res) => {
     try {
       const user = await storage.getUser(req.session.userId!);
@@ -318,10 +337,11 @@ export async function registerRoutes(
         },
       });
 
-      // Store challenge for verification
-      storeChallenge(`reg:${user.id}`, options.challenge);
+      // SECURITY: Store challenge with a random token that binds to user
+      const challengeToken = generateChallengeToken();
+      storeChallenge(challengeToken, options.challenge, user.id, user.tenantId);
 
-      res.json(options);
+      res.json({ ...options, challengeToken });
     } catch (error) {
       console.error("WebAuthn registration begin error:", error);
       res.status(500).json({ error: "Failed to start registration" });
@@ -329,6 +349,7 @@ export async function registerRoutes(
   });
 
   // Complete WebAuthn registration
+  // SECURITY: Validates challengeToken and binds to session user
   app.post("/api/auth/webauthn/register/finish", requireAuth, async (req, res) => {
     try {
       const user = await storage.getUser(req.session.userId!);
@@ -336,19 +357,24 @@ export async function registerRoutes(
         return res.status(401).json({ error: "User not found" });
       }
 
-      const { credential, deviceName } = req.body;
-      if (!credential) {
-        return res.status(400).json({ error: "Credential response required" });
+      const { credential, deviceName, challengeToken } = req.body;
+      if (!credential || !challengeToken) {
+        return res.status(400).json({ error: "Credential response and challenge token required" });
       }
 
-      const expectedChallenge = getAndDeleteChallenge(`reg:${user.id}`);
-      if (!expectedChallenge) {
+      const challengeData = getAndDeleteChallenge(challengeToken);
+      if (!challengeData) {
         return res.status(400).json({ error: "Registration session expired. Please try again." });
+      }
+
+      // SECURITY: Verify the challenge was issued for this user
+      if (challengeData.userId !== user.id) {
+        return res.status(403).json({ error: "Invalid registration session" });
       }
 
       const verification = await verifyRegistrationResponse({
         response: credential,
-        expectedChallenge,
+        expectedChallenge: challengeData.challenge,
         expectedOrigin: RP_ORIGIN,
         expectedRPID: RP_ID,
       });
@@ -380,22 +406,23 @@ export async function registerRoutes(
   // ==================== WebAuthn Authentication ====================
 
   // Begin WebAuthn authentication (public - before login)
+  // SECURITY: Derives user from companyCode+username, not client-provided userId
   app.post("/api/auth/webauthn/authenticate/begin", async (req, res) => {
     try {
-      const { companyCode, username, userId } = req.body;
+      const { companyCode, username } = req.body;
       
-      let user;
-      if (userId) {
-        user = await storage.getUser(userId);
-      } else if (companyCode && username) {
-        const tenant = await storage.getTenantByCompanyCode(companyCode);
-        if (tenant) {
-          user = await storage.getUserByTenantAndUsername(tenant.id, username);
-        }
+      if (!companyCode || !username) {
+        return res.status(400).json({ error: "Company code and username are required" });
       }
 
+      const tenant = await storage.getTenantByCompanyCode(companyCode);
+      if (!tenant) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const user = await storage.getUserByTenantAndUsername(tenant.id, username);
       if (!user) {
-        return res.status(401).json({ error: "User not found" });
+        return res.status(401).json({ error: "Invalid credentials" });
       }
 
       const credentials = await storage.getWebauthnCredentialsByUser(user.id);
@@ -413,10 +440,12 @@ export async function registerRoutes(
         userVerification: "required",
       });
 
-      // Store challenge for verification
-      storeChallenge(`auth:${user.id}`, options.challenge);
+      // SECURITY: Store challenge with token binding to user and tenant
+      const challengeToken = generateChallengeToken();
+      storeChallenge(challengeToken, options.challenge, user.id, tenant.id);
 
-      res.json({ ...options, userId: user.id });
+      // Return options with challengeToken (NOT userId)
+      res.json({ ...options, challengeToken });
     } catch (error) {
       console.error("WebAuthn auth begin error:", error);
       res.status(500).json({ error: "Failed to start authentication" });
@@ -424,22 +453,24 @@ export async function registerRoutes(
   });
 
   // Complete WebAuthn authentication
+  // SECURITY: Uses challengeToken to validate user binding, not client-provided userId
   app.post("/api/auth/webauthn/authenticate/finish", async (req, res) => {
     try {
-      const { credential, userId, companyCode } = req.body;
+      const { credential, challengeToken } = req.body;
       
-      if (!credential || !userId) {
-        return res.status(400).json({ error: "Credential and userId required" });
+      if (!credential || !challengeToken) {
+        return res.status(400).json({ error: "Credential and challenge token required" });
       }
 
-      const user = await storage.getUser(userId);
+      const challengeData = getAndDeleteChallenge(challengeToken);
+      if (!challengeData) {
+        return res.status(400).json({ error: "Authentication session expired. Please try again." });
+      }
+
+      // Get user from the challenge data (server-validated, not client-provided)
+      const user = await storage.getUser(challengeData.userId);
       if (!user) {
         return res.status(401).json({ error: "User not found" });
-      }
-
-      const expectedChallenge = getAndDeleteChallenge(`auth:${user.id}`);
-      if (!expectedChallenge) {
-        return res.status(400).json({ error: "Authentication session expired. Please try again." });
       }
 
       // Find the credential
@@ -450,7 +481,7 @@ export async function registerRoutes(
 
       const verification = await verifyAuthenticationResponse({
         response: credential,
-        expectedChallenge,
+        expectedChallenge: challengeData.challenge,
         expectedOrigin: RP_ORIGIN,
         expectedRPID: RP_ID,
         credential: {

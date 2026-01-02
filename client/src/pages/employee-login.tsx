@@ -40,7 +40,6 @@ interface AuthMethods {
   hasPin: boolean;
   hasPassword: boolean;
   hasWebauthn: boolean;
-  userId?: string;
 }
 
 export default function EmployeeLoginPage() {
@@ -176,19 +175,10 @@ export default function EmployeeLoginPage() {
   };
 
   const handleBiometricLogin = async () => {
-    if (!authMethods?.userId) {
-      toast({
-        title: "Error",
-        description: "Unable to start biometric authentication.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     setIsBiometricLoading(true);
     try {
+      // SECURITY: Server derives user from companyCode+username, not client-provided userId
       const beginResponse = await apiRequest("POST", "/api/auth/webauthn/authenticate/begin", {
-        userId: authMethods.userId,
         companyCode,
         username,
       });
@@ -196,10 +186,10 @@ export default function EmployeeLoginPage() {
 
       const credential = await startAuthentication({ optionsJSON: options });
 
+      // SECURITY: Use challengeToken from server, not userId
       const finishResponse = await apiRequest("POST", "/api/auth/webauthn/authenticate/finish", {
         credential,
-        userId: authMethods.userId,
-        companyCode,
+        challengeToken: options.challengeToken,
       });
       const result = await finishResponse.json();
       

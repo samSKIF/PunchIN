@@ -176,3 +176,25 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Frontend shows hours summary with current total vs max in availability editor
   - Handles overnight shifts correctly (e.g., 22:00 - 06:00)
   - maxWeeklyHours editable via employee form (Work & Role tab)
+- Multi-Method Employee Authentication (WebAuthn/Biometric):
+  - Employees can now login with PIN, Password, or Biometric (Face ID/Touch ID)
+  - New database table: webauthn_credentials for storing WebAuthn credentials
+  - Employee login page checks available auth methods after username entry
+  - Auth method selector shows only available options (PIN, Password, Biometric)
+  - Uses @simplewebauthn/server and @simplewebauthn/browser for WebAuthn
+  - WebAuthn configured for platform authenticators (Face ID, Touch ID)
+  - Biometric enrollment UI in employee punch page Profile tab (Security section)
+  - Users can register multiple devices and delete credentials
+  - API endpoints:
+    - POST /api/auth/login/employee-password - Employee password login
+    - POST /api/auth/check-methods - Check available auth methods for user
+    - POST /api/auth/webauthn/register/begin - Start WebAuthn registration
+    - POST /api/auth/webauthn/register/finish - Complete WebAuthn registration
+    - POST /api/auth/webauthn/authenticate/begin - Start WebAuthn authentication
+    - POST /api/auth/webauthn/authenticate/finish - Complete WebAuthn authentication
+    - GET /api/auth/webauthn/credentials - List user's registered credentials
+    - DELETE /api/auth/webauthn/credentials/:id - Remove a credential
+  - Technical notes:
+    - RP_ID and RP_ORIGIN configured from Replit environment variables
+    - Challenges stored in-memory Map with 5-minute expiry for security
+    - Credential counter updated on each authentication to prevent replay attacks
