@@ -1066,6 +1066,31 @@ export async function registerRoutes(
     }
   });
 
+  // Get employees with their skill roles for drag-and-drop scheduler
+  app.get("/api/scheduler/employees-with-skills", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const locationId = req.query.locationId as string | undefined;
+      let tenantId = req.session.tenantId!;
+      
+      // If locationId is provided, validate and use its tenant for security
+      if (locationId) {
+        const location = await storage.getLocation(locationId);
+        if (!location || location.tenantId !== req.session.tenantId) {
+          return res.status(404).json({ error: "Location not found" });
+        }
+        tenantId = location.tenantId;
+      }
+      
+      const employeesWithSkills = await storage.getEmployeesWithSkillRoles(tenantId);
+      res.json(employeesWithSkills.map(({ user, skillRoleIds }) => ({
+        ...getSafeUser(user),
+        skillRoleIds,
+      })));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch employees with skills" });
+    }
+  });
+
   // Get employee availability and location operating hours for scheduler
   app.get("/api/scheduler/:locationId/availability-data", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {

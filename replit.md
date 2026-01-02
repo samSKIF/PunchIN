@@ -225,3 +225,14 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Employee cards in dashboard show job title instead of department
   - Scheduler displays employees in a flat list without department headers
   - Manager view scope fields remain but are no longer department-based
+- Drag-and-Drop Scheduler:
+  - Skill-grouped employee sidebar shows employees organized by their skill roles
+  - Employees with multiple skills appear in multiple skill groups
+  - Draggable employee tiles can be dropped onto schedule grid cells
+  - Uses @dnd-kit library for accessible drag and drop
+  - Drop zones highlight during drag to show valid/invalid targets
+  - Dropping employee on cell opens shift modal pre-populated with employee and skill role
+  - Availability validation: shows error toast if employee is unavailable on drop target day
+  - Visual feedback: green highlight for available cells, red for unavailable during drag
+  - Collapsible skill role sections in sidebar with employee counts
+  - API endpoint: GET /api/scheduler/employees-with-skills returns employees with their skill role IDs

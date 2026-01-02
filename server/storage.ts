@@ -79,6 +79,7 @@ export interface IStorage {
   addUserSkillRole(userSkillRole: InsertUserSkillRole): Promise<UserSkillRole>;
   removeUserSkillRole(userId: string, skillRoleId: string): Promise<boolean>;
   setUserSkillRoles(userId: string, skillRoleIds: string[]): Promise<void>;
+  getEmployeesWithSkillRoles(tenantId: string): Promise<Array<{ user: User; skillRoleIds: string[] }>>;
 
   // Location operating hours operations
   getLocationOperatingHours(locationId: string): Promise<LocationOperatingHours[]>;
@@ -444,6 +445,36 @@ export class DatabaseStorage implements IStorage {
         skillRoleIds.map(skillRoleId => ({ userId, skillRoleId }))
       );
     }
+  }
+
+  async getEmployeesWithSkillRoles(tenantId: string): Promise<Array<{ user: User; skillRoleIds: string[] }>> {
+    const employeesList = await db.select().from(users)
+      .where(and(
+        eq(users.tenantId, tenantId),
+        eq(users.isActive, true),
+        or(eq(users.role, "employee"), eq(users.role, "manager"))
+      ));
+
+    const userIds = employeesList.map(e => e.id);
+    if (userIds.length === 0) return [];
+
+    const skillRoleAssignments = await db.select({
+      userId: userSkillRoles.userId,
+      skillRoleId: userSkillRoles.skillRoleId,
+    }).from(userSkillRoles)
+      .where(inArray(userSkillRoles.userId, userIds));
+
+    const skillRoleMap = new Map<string, string[]>();
+    for (const assignment of skillRoleAssignments) {
+      const existing = skillRoleMap.get(assignment.userId) || [];
+      existing.push(assignment.skillRoleId);
+      skillRoleMap.set(assignment.userId, existing);
+    }
+
+    return employeesList.map(emp => ({
+      user: emp,
+      skillRoleIds: skillRoleMap.get(emp.id) || [],
+    }));
   }
 
   // Location operating hours operations
