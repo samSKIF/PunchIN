@@ -49,13 +49,29 @@ export function AdminHeader({
     window.history.back();
   };
 
+  const goToDashboard = () => {
+    if (onTabChange) {
+      onTabChange("dashboard");
+    } else {
+      setLocation("/admin");
+    }
+  };
+
+  const goToEmployees = () => {
+    if (onTabChange) {
+      onTabChange("employees");
+    } else {
+      setLocation("/admin");
+    }
+  };
+
   const isAdmin = user?.role === "tenant_admin";
 
   return (
     <header className="sticky top-0 z-50 bg-background border-b">
       <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-        {showBackButton ? (
-          <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3">
+          {showBackButton && (
             <Button
               variant="ghost"
               size="icon"
@@ -64,42 +80,37 @@ export function AdminHeader({
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            {pageTitle && (
-              <div>
-                <h1 className="text-xl font-bold">{pageTitle}</h1>
-                {pageDescription && (
-                  <p className="text-sm text-muted-foreground">{pageDescription}</p>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
+          )}
+          <div className="flex items-center gap-2 cursor-pointer" onClick={() => setLocation("/admin")}>
             <Clock className="h-6 w-6 text-primary" />
             <span className="text-xl font-bold">PunchPlex</span>
           </div>
-        )}
+          {showBackButton && pageTitle && (
+            <>
+              <span className="text-muted-foreground hidden sm:inline">/</span>
+              <span className="text-muted-foreground hidden sm:inline">{pageTitle}</span>
+            </>
+          )}
+        </div>
 
-        {onTabChange && (
-          <nav className="flex items-center gap-1">
-            <Button
-              variant={activeTab === "dashboard" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => onTabChange("dashboard")}
-              data-testid="nav-dashboard"
-            >
-              Dashboard
-            </Button>
-            <Button
-              variant={activeTab === "employees" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => onTabChange("employees")}
-              data-testid="nav-employees"
-            >
-              Employees
-            </Button>
-          </nav>
-        )}
+        <nav className="flex items-center gap-1">
+          <Button
+            variant={activeTab === "dashboard" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={goToDashboard}
+            data-testid="nav-dashboard"
+          >
+            Dashboard
+          </Button>
+          <Button
+            variant={activeTab === "employees" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={goToEmployees}
+            data-testid="nav-employees"
+          >
+            Employees
+          </Button>
+        </nav>
 
         <div className="flex items-center gap-2">
           {employeeLoginUrl && (
@@ -107,6 +118,7 @@ export function AdminHeader({
               variant="outline"
               size="sm"
               onClick={handleCopyLoginUrl}
+              className="hidden md:flex"
               data-testid="button-copy-login-url"
             >
               {copiedLoginUrl ? (
@@ -122,7 +134,7 @@ export function AdminHeader({
               )}
             </Button>
           )}
-          {user && !showBackButton && (
+          {user && (
             <span className="text-sm text-muted-foreground hidden lg:block">
               {user.fullName}
             </span>
