@@ -1,10 +1,14 @@
+import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { format, formatDistanceToNow, differenceInMinutes, differenceInHours } from "date-fns";
 import { 
   ArrowLeft, Clock, MapPin, Building, Calendar, Mail, Phone, 
   User, Briefcase, DollarSign, Timer, Coffee, LogIn, LogOut,
-  FileText, BadgeCheck, TrendingUp, Settings
+  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,11 +17,43 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { ActiveBadge } from "@/components/status-badge";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { User as UserType, TimeEntry, Location, Department } from "@shared/schema";
+
+const editEmployeeSchema = z.object({
+  fullName: z.string().min(1, "Full name is required"),
+  username: z.string().min(3, "Username must be at least 3 characters"),
+  email: z.string().email().optional().or(z.literal("")),
+  phone: z.string().optional(),
+  role: z.enum(["employee", "manager"]),
+  departmentId: z.string().optional(),
+  jobTitle: z.string().optional(),
+  hiringDate: z.string().optional(),
+  profilePictureUrl: z.string().optional(),
+  identityDocumentType: z.enum(["PASSPORT", "NATIONAL_ID", "OTHER"]).optional(),
+  identityDocumentNumber: z.string().optional(),
+  identityDocumentUrl: z.string().optional(),
+  managerViewScope: z.enum(["OWN_TEAM", "ALL_EMPLOYEES"]).optional(),
+}).refine((data) => {
+  if (data.role === "manager" && (!data.email || data.email === "")) {
+    return false;
+  }
+  return true;
+}, {
+  message: "Email is required for Manager role",
+  path: ["email"],
+});
+
+type EditEmployeeForm = z.infer<typeof editEmployeeSchema>;
 
 interface EmployeeWithDepartment extends Omit<UserType, 'passwordHash' | 'pinHash'> {
   department: Department | null;
@@ -87,6 +123,13 @@ export default function EmployeeProfilePage() {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const { user, tenant, logout } = useAuth();
+  const { toast } = useToast();
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
+  const [copiedCredential, setCopiedCredential] = useState(false);
+  const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
+
+  const isAdmin = user?.role === "tenant_admin";
 
   const { data: employee, isLoading: isLoadingEmployee } = useQuery<EmployeeWithDepartment>({
     queryKey: ["/api/employees", id],
@@ -107,6 +150,153 @@ export default function EmployeeProfilePage() {
     },
     enabled: !!id,
   });
+
+  const { data: departments } = useQuery<Department[]>({
+    queryKey: ["/api/departments"],
+  });
+
+  const editForm = useForm<EditEmployeeForm>({
+    resolver: zodResolver(editEmployeeSchema),
+    defaultValues: {
+      fullName: "",
+      username: "",
+      email: "",
+      phone: "",
+      role: "employee",
+      departmentId: "",
+      jobTitle: "",
+      hiringDate: "",
+      profilePictureUrl: "",
+      identityDocumentType: undefined,
+      identityDocumentNumber: "",
+      identityDocumentUrl: "",
+      managerViewScope: "OWN_TEAM",
+    },
+  });
+
+  const watchedEditRole = useWatch({ control: editForm.control, name: "role" });
+
+  useEffect(() => {
+    if (employee && isEditDialogOpen) {
+      editForm.reset({
+        fullName: employee.fullName,
+        username: employee.username,
+        email: employee.email || "",
+        phone: employee.phone || "",
+        role: employee.role as "employee" | "manager",
+        departmentId: employee.departmentId || "",
+        jobTitle: employee.jobTitle || "",
+        hiringDate: employee.hiringDate ? new Date(employee.hiringDate).toISOString().split("T")[0] : "",
+        profilePictureUrl: employee.profilePictureUrl || "",
+        identityDocumentType: (employee.identityDocumentType || undefined) as "PASSPORT" | "NATIONAL_ID" | "OTHER" | undefined,
+        identityDocumentNumber: employee.identityDocumentNumber || "",
+        identityDocumentUrl: employee.identityDocumentUrl || "",
+        managerViewScope: (employee.managerViewScope || "OWN_TEAM") as "OWN_TEAM" | "ALL_EMPLOYEES",
+      });
+    }
+  }, [employee, isEditDialogOpen]);
+
+  const updateEmployeeMutation = useMutation({
+    mutationFn: async (data: EditEmployeeForm & { id: string }) => {
+      const { id: empId, ...updates } = data;
+      const response = await apiRequest("PATCH", `/api/employees/${empId}`, updates);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to update employee");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/employees", id] });
+      toast({
+        title: "Employee updated",
+        description: "The employee information has been updated.",
+      });
+      handleCloseEditDialog();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update employee. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const regeneratePinMutation = useMutation({
+    mutationFn: async (employeeId: string) => {
+      const response = await apiRequest("PATCH", `/api/employees/${employeeId}`, { regeneratePin: true });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to regenerate PIN");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.generatedPin) {
+        setRegeneratedPin(data.generatedPin);
+        toast({
+          title: "PIN regenerated",
+          description: "A new PIN has been generated for this employee.",
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to regenerate PIN. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCloseEditDialog = () => {
+    setIsEditDialogOpen(false);
+    setRegeneratedPin(null);
+    setCopiedCredential(false);
+    setUploadedFiles({});
+    editForm.reset();
+  };
+
+  const handleCopyCredential = () => {
+    if (regeneratedPin) {
+      navigator.clipboard.writeText(regeneratedPin);
+      setCopiedCredential(true);
+      setTimeout(() => setCopiedCredential(false), 2000);
+    }
+  };
+
+  const handleFileUpload = async (file: File, fieldName: string) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("fieldName", fieldName);
+
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Upload failed");
+      }
+
+      const data = await response.json();
+      setUploadedFiles((prev) => ({ ...prev, [fieldName]: data.url }));
+      editForm.setValue(fieldName as any, data.url);
+      toast({
+        title: "File uploaded",
+        description: "The file has been uploaded successfully.",
+      });
+    } catch (error) {
+      toast({
+        title: "Upload failed",
+        description: "Failed to upload file. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const isLoading = isLoadingEmployee || isLoadingEntries;
 
@@ -265,6 +455,17 @@ export default function EmployeeProfilePage() {
                 <Badge variant="outline" className="capitalize">
                   {employee.role.replace("_", " ")}
                 </Badge>
+                {isAdmin && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsEditDialogOpen(true)}
+                    data-testid="button-edit-employee"
+                  >
+                    <Pencil className="h-4 w-4 mr-2" />
+                    Edit
+                  </Button>
+                )}
               </div>
               <p className="text-muted-foreground mt-1">
                 @{employee.username}
@@ -588,6 +789,310 @@ export default function EmployeeProfilePage() {
           </Tabs>
         </div>
       </main>
+
+      <Dialog open={isEditDialogOpen} onOpenChange={(open) => !open && handleCloseEditDialog()}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Employee</DialogTitle>
+            <DialogDescription>
+              Update employee information or regenerate their PIN.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {regeneratedPin ? (
+            <div className="space-y-4">
+              <div className="text-center p-4 bg-accent rounded-lg">
+                <p className="text-sm text-muted-foreground mb-2">New PIN for {employee.fullName}</p>
+                <p className="text-4xl font-mono font-bold tracking-widest" data-testid="text-regenerated-pin">
+                  {regeneratedPin}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={handleCopyCredential}
+                  data-testid="button-copy-regenerated-pin"
+                >
+                  {copiedCredential ? (
+                    <>
+                      <Check className="h-4 w-4 mr-2" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 mr-2" />
+                      Copy PIN
+                    </>
+                  )}
+                </Button>
+                <Button onClick={handleCloseEditDialog} data-testid="button-done-regenerated-pin">
+                  Done
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground text-center">
+                Make sure to save this PIN. It will only be shown once.
+              </p>
+            </div>
+          ) : (
+            <Form {...editForm}>
+              <form
+                onSubmit={editForm.handleSubmit((data) => {
+                  const mergedData = {
+                    ...data,
+                    id: employee.id,
+                    profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
+                    identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
+                  };
+                  updateEmployeeMutation.mutate(mergedData);
+                })}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={editForm.control}
+                    name="fullName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full Name</FormLabel>
+                        <FormControl>
+                          <Input {...field} data-testid="input-edit-fullname" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={editForm.control}
+                    name="username"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Username</FormLabel>
+                        <FormControl>
+                          <Input {...field} data-testid="input-edit-username" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={editForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>
+                          Email
+                          {watchedEditRole === "manager" && <span className="text-destructive ml-1">*</span>}
+                        </FormLabel>
+                        <FormControl>
+                          <Input type="email" {...field} data-testid="input-edit-email" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={editForm.control}
+                    name="phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Phone</FormLabel>
+                        <FormControl>
+                          <Input {...field} data-testid="input-edit-phone" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={editForm.control}
+                    name="role"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Role</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-edit-role">
+                              <SelectValue placeholder="Select role" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="employee">Employee</SelectItem>
+                            <SelectItem value="manager">Manager</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={editForm.control}
+                    name="departmentId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Department</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value || ""}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-edit-department">
+                              <SelectValue placeholder="Select department" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="">No Department</SelectItem>
+                            {departments?.map((dept) => (
+                              <SelectItem key={dept.id} value={dept.id}>
+                                {dept.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={editForm.control}
+                    name="jobTitle"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Job Title</FormLabel>
+                        <FormControl>
+                          <Input {...field} data-testid="input-edit-jobtitle" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={editForm.control}
+                    name="hiringDate"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Hiring Date</FormLabel>
+                        <FormControl>
+                          <Input type="date" {...field} data-testid="input-edit-hiringdate" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                {watchedEditRole === "manager" && (
+                  <FormField
+                    control={editForm.control}
+                    name="managerViewScope"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Manager View Scope</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-edit-viewscope">
+                              <SelectValue placeholder="Select scope" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
+                            <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>
+                          Controls which employees this manager can view
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
+                <FormField
+                  control={editForm.control}
+                  name="profilePictureUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Profile Picture</FormLabel>
+                      <FormControl>
+                        <div className="flex items-center gap-2">
+                          {(uploadedFiles.profilePictureUrl || field.value) && (
+                            <Avatar className="h-10 w-10">
+                              <AvatarImage src={uploadedFiles.profilePictureUrl || field.value} />
+                              <AvatarFallback>
+                                {employee.fullName.charAt(0)}
+                              </AvatarFallback>
+                            </Avatar>
+                          )}
+                          <label className="flex-1">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleFileUpload(file, "profilePictureUrl");
+                              }}
+                            />
+                            <Button type="button" variant="outline" className="w-full" asChild>
+                              <span>
+                                <Upload className="h-4 w-4 mr-2" />
+                                {field.value ? "Change Photo" : "Upload Photo"}
+                              </span>
+                            </Button>
+                          </label>
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {employee.role === "employee" && (
+                  <div className="pt-2 border-t">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => regeneratePinMutation.mutate(employee.id)}
+                      disabled={regeneratePinMutation.isPending}
+                      data-testid="button-regenerate-pin"
+                    >
+                      <RefreshCw className={`h-4 w-4 mr-2 ${regeneratePinMutation.isPending ? "animate-spin" : ""}`} />
+                      Regenerate PIN
+                    </Button>
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={handleCloseEditDialog}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="flex-1"
+                    disabled={updateEmployeeMutation.isPending}
+                    data-testid="button-save-employee"
+                  >
+                    {updateEmployeeMutation.isPending ? "Saving..." : "Save Changes"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
