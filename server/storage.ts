@@ -1,5 +1,5 @@
 import { 
-  tenants, users, timeEntries, schedules, integrations, locations, departments,
+  tenants, users, timeEntries, schedules, integrations, locations, departments, skillRoles, userSkillRoles,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
   type TimeEntry, type InsertTimeEntry,
@@ -7,6 +7,8 @@ import {
   type Integration, type InsertIntegration,
   type Location, type InsertLocation,
   type Department, type InsertDepartment,
+  type SkillRole, type InsertSkillRole,
+  type UserSkillRole, type InsertUserSkillRole,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, or, inArray, sql } from "drizzle-orm";
@@ -62,6 +64,19 @@ export interface IStorage {
   createLocation(location: InsertLocation): Promise<Location>;
   updateLocation(id: string, location: Partial<InsertLocation>): Promise<Location | undefined>;
   deleteLocation(id: string): Promise<boolean>;
+
+  // Skill role operations
+  getSkillRolesByTenant(tenantId: string): Promise<SkillRole[]>;
+  getSkillRole(id: string): Promise<SkillRole | undefined>;
+  createSkillRole(skillRole: InsertSkillRole): Promise<SkillRole>;
+  updateSkillRole(id: string, skillRole: Partial<InsertSkillRole>): Promise<SkillRole | undefined>;
+  deleteSkillRole(id: string): Promise<boolean>;
+
+  // User skill role operations
+  getUserSkillRoles(userId: string): Promise<Array<UserSkillRole & { skillRole: SkillRole }>>;
+  addUserSkillRole(userSkillRole: InsertUserSkillRole): Promise<UserSkillRole>;
+  removeUserSkillRole(userId: string, skillRoleId: string): Promise<boolean>;
+  setUserSkillRoles(userId: string, skillRoleIds: string[]): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -318,6 +333,71 @@ export class DatabaseStorage implements IStorage {
   async deleteLocation(id: string): Promise<boolean> {
     await db.delete(locations).where(eq(locations.id, id));
     return true;
+  }
+
+  // Skill role operations
+  async getSkillRolesByTenant(tenantId: string): Promise<SkillRole[]> {
+    return db.select().from(skillRoles)
+      .where(eq(skillRoles.tenantId, tenantId))
+      .orderBy(skillRoles.name);
+  }
+
+  async getSkillRole(id: string): Promise<SkillRole | undefined> {
+    const [role] = await db.select().from(skillRoles).where(eq(skillRoles.id, id));
+    return role || undefined;
+  }
+
+  async createSkillRole(skillRole: InsertSkillRole): Promise<SkillRole> {
+    const [created] = await db.insert(skillRoles).values(skillRole).returning();
+    return created;
+  }
+
+  async updateSkillRole(id: string, skillRole: Partial<InsertSkillRole>): Promise<SkillRole | undefined> {
+    const [updated] = await db.update(skillRoles).set(skillRole).where(eq(skillRoles.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async deleteSkillRole(id: string): Promise<boolean> {
+    await db.delete(skillRoles).where(eq(skillRoles.id, id));
+    return true;
+  }
+
+  // User skill role operations
+  async getUserSkillRoles(userId: string): Promise<Array<UserSkillRole & { skillRole: SkillRole }>> {
+    const results = await db.select({
+      userSkillRole: userSkillRoles,
+      skillRole: skillRoles,
+    })
+    .from(userSkillRoles)
+    .innerJoin(skillRoles, eq(userSkillRoles.skillRoleId, skillRoles.id))
+    .where(eq(userSkillRoles.userId, userId));
+
+    return results.map(r => ({
+      ...r.userSkillRole,
+      skillRole: r.skillRole,
+    }));
+  }
+
+  async addUserSkillRole(userSkillRole: InsertUserSkillRole): Promise<UserSkillRole> {
+    const [created] = await db.insert(userSkillRoles).values(userSkillRole).returning();
+    return created;
+  }
+
+  async removeUserSkillRole(userId: string, skillRoleId: string): Promise<boolean> {
+    await db.delete(userSkillRoles).where(
+      and(eq(userSkillRoles.userId, userId), eq(userSkillRoles.skillRoleId, skillRoleId))
+    );
+    return true;
+  }
+
+  async setUserSkillRoles(userId: string, skillRoleIds: string[]): Promise<void> {
+    await db.delete(userSkillRoles).where(eq(userSkillRoles.userId, userId));
+    
+    if (skillRoleIds.length > 0) {
+      await db.insert(userSkillRoles).values(
+        skillRoleIds.map(skillRoleId => ({ userId, skillRoleId }))
+      );
+    }
   }
 }
 

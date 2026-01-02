@@ -493,6 +493,109 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== SKILL ROLES ROUTES (Tenant Admin) ====================
+
+  // Get all skill roles for tenant
+  app.get("/api/skill-roles", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const roles = await storage.getSkillRolesByTenant(req.session.tenantId);
+      res.json(roles);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch skill roles" });
+    }
+  });
+
+  // Create skill role
+  app.post("/api/skill-roles", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const { name, description, color } = req.body;
+      if (!name) {
+        return res.status(400).json({ error: "Role name is required" });
+      }
+      const skillRole = await storage.createSkillRole({
+        tenantId: req.session.tenantId,
+        name,
+        description: description || null,
+        color: color || "#6366f1",
+      });
+      res.status(201).json(skillRole);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create skill role" });
+    }
+  });
+
+  // Update skill role
+  app.patch("/api/skill-roles/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getSkillRole(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Skill role not found" });
+      }
+      const { name, description, color } = req.body;
+      const skillRole = await storage.updateSkillRole(req.params.id, {
+        name: name || existing.name,
+        description: description !== undefined ? description : existing.description,
+        color: color || existing.color,
+      });
+      res.json(skillRole);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update skill role" });
+    }
+  });
+
+  // Delete skill role
+  app.delete("/api/skill-roles/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getSkillRole(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Skill role not found" });
+      }
+      await storage.deleteSkillRole(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete skill role" });
+    }
+  });
+
+  // Get skill roles for a specific user
+  app.get("/api/employees/:id/skill-roles", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const employee = await storage.getUser(req.params.id);
+      if (!employee || employee.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const skillRoles = await storage.getUserSkillRoles(req.params.id);
+      res.json(skillRoles);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch employee skill roles" });
+    }
+  });
+
+  // Set skill roles for a user (replace all)
+  app.put("/api/employees/:id/skill-roles", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const employee = await storage.getUser(req.params.id);
+      if (!employee || employee.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const { skillRoleIds } = req.body;
+      if (!Array.isArray(skillRoleIds)) {
+        return res.status(400).json({ error: "skillRoleIds must be an array" });
+      }
+      await storage.setUserSkillRoles(req.params.id, skillRoleIds);
+      const updatedRoles = await storage.getUserSkillRoles(req.params.id);
+      res.json(updatedRoles);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update employee skill roles" });
+    }
+  });
+
   // ==================== EMPLOYEE ROUTES (Tenant Admin & Manager) ====================
 
   // Get employees for current tenant with team manager logic
