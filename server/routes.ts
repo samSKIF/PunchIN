@@ -470,25 +470,40 @@ export async function registerRoutes(
 
   // ==================== EMPLOYEE ROUTES (Tenant Admin & Manager) ====================
 
-  // Get employees for current tenant (or department for managers)
-  app.get("/api/employees", requireRole("tenant_admin"), async (req, res) => {
+  // Get employees for current tenant with team manager logic
+  app.get("/api/employees", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
       }
 
       let employees: Awaited<ReturnType<typeof storage.getUsersByTenant>> = [];
+      const departmentFilter = req.query.departmentId as string | undefined;
       
-      // If manager, only get their department employees
+      // Team Manager Logic
       if (req.session.role === "manager") {
         const currentUser = await storage.getUser(req.session.userId!);
-        if (currentUser?.departmentId) {
-          employees = await storage.getUsersByDepartment(currentUser.departmentId);
+        
+        // Check manager_view_scope
+        if (currentUser?.managerViewScope === "ALL_EMPLOYEES") {
+          // Manager can see all employees
+          employees = await storage.getUsersByTenant(req.session.tenantId);
         } else {
-          employees = [];
+          // Default: OWN_TEAM - only employees in same department
+          if (currentUser?.departmentId) {
+            employees = await storage.getUsersByDepartment(currentUser.departmentId);
+          } else {
+            employees = [];
+          }
         }
       } else {
+        // Tenant Admin can see all employees
         employees = await storage.getUsersByTenant(req.session.tenantId);
+      }
+      
+      // Apply department filter if provided (for tenant admins or managers with ALL_EMPLOYEES scope)
+      if (departmentFilter) {
+        employees = employees.filter(emp => emp.departmentId === departmentFilter);
       }
       
       // Include department info
@@ -508,12 +523,24 @@ export async function registerRoutes(
     }
   });
 
-  // Get single employee
-  app.get("/api/employees/:id", requireRole("tenant_admin"), async (req, res) => {
+  // Get single employee with team manager permission check
+  app.get("/api/employees/:id", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       const employee = await storage.getUser(req.params.id);
       if (!employee || employee.tenantId !== req.session.tenantId) {
         return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      // Team Manager permission check
+      if (req.session.role === "manager") {
+        const currentUser = await storage.getUser(req.session.userId!);
+        
+        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES") {
+          // OWN_TEAM scope: can only view employees in same department
+          if (employee.departmentId !== currentUser?.departmentId) {
+            return res.status(403).json({ error: "You can only view employees in your department" });
+          }
+        }
       }
       
       let department = null;
@@ -538,11 +565,25 @@ export async function registerRoutes(
         fullName, username, email, phone, 
         jobTitle, departmentId, hourlyRate, maxWeeklyHours, 
         overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
-        password, role: requestedRole
+        password, role: requestedRole,
+        hiringDate, profilePictureUrl, 
+        identityDocumentType, identityDocumentNumber, identityDocumentUrl,
+        managerViewScope
       } = req.body;
 
       if (!fullName || !username) {
         return res.status(400).json({ error: "Full name and username are required" });
+      }
+      
+      // Determine role first for email validation
+      let role: "employee" | "manager" = "employee";
+      if (requestedRole === "manager" || canManageSchedules) {
+        role = "manager";
+      }
+      
+      // Email is required for manager/admin roles
+      if ((role === "manager" || requestedRole === "tenant_admin") && !email) {
+        return res.status(400).json({ error: "Email is required for Manager and Admin roles" });
       }
       
       // Check if username exists within this tenant
@@ -559,12 +600,6 @@ export async function registerRoutes(
       let hashedPassword = null;
       if (password) {
         hashedPassword = await hashPassword(password);
-      }
-
-      // Determine role - use provided role or fall back to logic
-      let role: "employee" | "manager" = "employee";
-      if (requestedRole === "manager" || canManageSchedules) {
-        role = "manager";
       }
 
       const employee = await storage.createUser({
@@ -584,6 +619,12 @@ export async function registerRoutes(
         overtimeAllowed: overtimeAllowed || false,
         canEditOwnTimesheets: canEditOwnTimesheets || false,
         canManageSchedules: role === "manager" ? true : (canManageSchedules || false),
+        hiringDate: hiringDate ? new Date(hiringDate) : null,
+        profilePictureUrl: profilePictureUrl || null,
+        identityDocumentType: identityDocumentType || null,
+        identityDocumentNumber: identityDocumentNumber || null,
+        identityDocumentUrl: identityDocumentUrl || null,
+        managerViewScope: role === "manager" ? (managerViewScope || "OWN_TEAM") : null,
       });
 
       res.status(201).json({ 
@@ -608,10 +649,27 @@ export async function registerRoutes(
         fullName, username, email, phone,
         jobTitle, departmentId, hourlyRate, maxWeeklyHours,
         overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
-        isActive, password, regeneratePin
+        isActive, password, regeneratePin, role: requestedRole,
+        hiringDate, profilePictureUrl,
+        identityDocumentType, identityDocumentNumber, identityDocumentUrl,
+        managerViewScope
       } = req.body;
 
       const updates: any = {};
+      
+      // Determine new role for email validation
+      let newRole = existing.role;
+      if (requestedRole !== undefined) {
+        newRole = requestedRole;
+      } else if (canManageSchedules !== undefined) {
+        newRole = canManageSchedules ? "manager" : "employee";
+      }
+      
+      // Email validation for manager/admin roles
+      const finalEmail = email !== undefined ? email : existing.email;
+      if ((newRole === "manager" || newRole === "tenant_admin") && !finalEmail) {
+        return res.status(400).json({ error: "Email is required for Manager and Admin roles" });
+      }
       
       // Basic fields
       if (fullName !== undefined) updates.fullName = fullName;
@@ -636,10 +694,23 @@ export async function registerRoutes(
       if (maxWeeklyHours !== undefined) updates.maxWeeklyHours = maxWeeklyHours ? parseFloat(maxWeeklyHours) : 40.0;
       if (overtimeAllowed !== undefined) updates.overtimeAllowed = overtimeAllowed;
       if (canEditOwnTimesheets !== undefined) updates.canEditOwnTimesheets = canEditOwnTimesheets;
-      if (canManageSchedules !== undefined) {
+      if (requestedRole !== undefined) {
+        updates.role = requestedRole;
+        if (requestedRole === "manager") {
+          updates.canManageSchedules = true;
+        }
+      } else if (canManageSchedules !== undefined) {
         updates.canManageSchedules = canManageSchedules;
         updates.role = canManageSchedules ? "manager" : "employee";
       }
+      
+      // HR fields
+      if (hiringDate !== undefined) updates.hiringDate = hiringDate ? new Date(hiringDate) : null;
+      if (profilePictureUrl !== undefined) updates.profilePictureUrl = profilePictureUrl || null;
+      if (identityDocumentType !== undefined) updates.identityDocumentType = identityDocumentType || null;
+      if (identityDocumentNumber !== undefined) updates.identityDocumentNumber = identityDocumentNumber || null;
+      if (identityDocumentUrl !== undefined) updates.identityDocumentUrl = identityDocumentUrl || null;
+      if (managerViewScope !== undefined) updates.managerViewScope = managerViewScope || "OWN_TEAM";
       
       // Password update
       if (password) {

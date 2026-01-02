@@ -112,3 +112,19 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
 - Custom authentication supporting password and PIN
 - Mobile-first employee punch interface
 - Real-time clock display on punch page
+- Added advanced HR fields to User table:
+  - hiringDate: Employee start date
+  - profilePictureUrl: Profile image URL
+  - identityDocumentType: PASSPORT | NATIONAL_ID | OTHER
+  - identityDocumentNumber: ID document number
+  - identityDocumentUrl: Scanned ID document URL
+  - managerViewScope: OWN_TEAM | ALL_EMPLOYEES (controls manager permissions)
+- Implemented Team Manager Logic:
+  - Managers with OWN_TEAM scope can only view employees in their department
+  - Managers with ALL_EMPLOYEES scope can view all employees
+  - Tenant admins always see all employees
+- Updated employee form with sections: Personal Details, Identification, Work & Role
+- Added dynamic email validation (required for Manager/Admin roles, optional for Employee)
+- Added file upload fields for profile pictures and ID document scans
+- Added department filter on employee list page
+- Case-insensitive username lookup for employee login
