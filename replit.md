@@ -144,3 +144,12 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Public API endpoint: GET /api/tenants/by-code/:companyCode
 - Fixed profile picture upload to use persistent cloud storage (Object Storage)
 - Auth context now includes tenant info for dashboard display
+- Employee Profile Page (/admin/employees/:id):
+  - Hero section with large avatar and employee info
+  - Stats cards showing hours worked this week/month, average shift, total shifts
+  - Tabbed interface with Overview and Time History tabs
+  - Overview tab shows personal info and employment details
+  - Time History tab shows timeline view of all clock in/out records with break info
+  - API endpoint GET /api/employees/:id/time-entries for historical data
+  - Manager permission scope enforced for profile access
+  - Clickable employee rows in dashboard navigate to profile
