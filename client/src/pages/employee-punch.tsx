@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Clock, LogOut, Coffee, Square, ArrowRight, MapPin, AlertCircle, Loader2, Home, User, Check, Tag } from "lucide-react";
+import { Clock, LogOut, Coffee, Square, ArrowRight, MapPin, AlertCircle, Loader2, Home, User, Check, Tag, CalendarClock, Save } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Circle, useMap } from "react-leaflet";
 import { Icon, LatLngBounds } from "leaflet";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { getDistance } from "geolib";
 import "leaflet/dist/leaflet.css";
-import type { TimeEntry, TimeEntryStatus, Location, SkillRole } from "@shared/schema";
+import type { TimeEntry, TimeEntryStatus, Location, SkillRole, EmployeeAvailability } from "@shared/schema";
+import { WeeklyScheduleEditor, getDefaultSchedule } from "@/components/weekly-schedule-editor";
 
 const employeeIcon = new Icon({
   iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
@@ -112,6 +113,78 @@ export default function EmployeePunchPage() {
   const { data: mySkillRoles } = useQuery<SkillRole[]>({
     queryKey: ["/api/my-skill-roles"],
   });
+
+  const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string }>({
+    queryKey: ["/api/tenant/settings"],
+  });
+
+  const { data: myAvailabilityData } = useQuery<EmployeeAvailability[]>({
+    queryKey: ["/api/my-availability"],
+    queryFn: async () => {
+      const response = await fetch("/api/my-availability", { credentials: "include" });
+      if (!response.ok) return [];
+      return response.json();
+    },
+  });
+
+  type DayOfWeekType = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+  const [availability, setAvailability] = useState<Array<{ dayOfWeek: DayOfWeekType; isAvailable: boolean; startTime: string; endTime: string }>>([]);
+  const [availabilityDirty, setAvailabilityDirty] = useState(false);
+
+  useEffect(() => {
+    if (myAvailabilityData && myAvailabilityData.length > 0) {
+      setAvailability(myAvailabilityData.map(a => ({
+        dayOfWeek: a.dayOfWeek,
+        isAvailable: a.isAvailable,
+        startTime: a.startTime || "09:00",
+        endTime: a.endTime || "17:00",
+      })));
+    } else {
+      setAvailability(getDefaultSchedule().map(d => ({
+        dayOfWeek: d.dayOfWeek,
+        isAvailable: d.isOpen,
+        startTime: d.openTime || "09:00",
+        endTime: d.closeTime || "17:00",
+      })));
+    }
+    setAvailabilityDirty(false);
+  }, [myAvailabilityData]);
+
+  const saveAvailabilityMutation = useMutation({
+    mutationFn: async (data: typeof availability) => {
+      const response = await apiRequest("PUT", "/api/my-availability", { 
+        availability: data 
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/my-availability"] });
+      toast({
+        title: "Availability saved",
+        description: "Your schedule has been updated.",
+      });
+      setAvailabilityDirty(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save availability.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAvailabilityChange = (newSchedule: any[]) => {
+    setAvailability(newSchedule.map(d => ({
+      dayOfWeek: d.dayOfWeek as DayOfWeekType,
+      isAvailable: d.isOpen ?? d.isAvailable ?? true,
+      startTime: d.openTime ?? d.startTime ?? "09:00",
+      endTime: d.closeTime ?? d.endTime ?? "17:00",
+    })));
+    setAvailabilityDirty(true);
+  };
+
+  const canEditAvailability = tenantSettings?.availabilityEditPermission === "admin_manager_employee";
 
   useEffect(() => {
     if (!navigator.geolocation) {
@@ -516,15 +589,58 @@ export default function EmployeePunchPage() {
                     <Badge
                       key={role.id}
                       style={{ backgroundColor: role.color || "#6366f1" }}
-                      className="text-white"
+                      className="text-white whitespace-nowrap px-3 py-1"
                       data-testid={`badge-my-skill-${role.id}`}
                     >
-                      {role.name}
+                      <span className="text-sm font-medium">{role.name}</span>
                     </Badge>
                   ))}
                 </div>
               </div>
             )}
+
+            <div className="mb-6">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-lg font-semibold flex items-center gap-2">
+                  <CalendarClock className="h-5 w-5" />
+                  My Availability
+                </h3>
+                {canEditAvailability && availabilityDirty && (
+                  <Button
+                    size="sm"
+                    onClick={() => saveAvailabilityMutation.mutate(availability)}
+                    disabled={saveAvailabilityMutation.isPending}
+                    data-testid="button-save-my-availability"
+                  >
+                    {saveAvailabilityMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4 mr-1" />
+                    )}
+                    Save
+                  </Button>
+                )}
+              </div>
+              <WeeklyScheduleEditor
+                schedule={availability.map(a => ({
+                  dayOfWeek: a.dayOfWeek,
+                  isOpen: a.isAvailable,
+                  openTime: a.startTime,
+                  closeTime: a.endTime,
+                }))}
+                onChange={handleAvailabilityChange}
+                disabled={!canEditAvailability}
+                openLabel="Available"
+                closedLabel="Off"
+                startTimeLabel="From"
+                endTimeLabel="To"
+              />
+              {!canEditAvailability && (
+                <p className="text-xs text-muted-foreground mt-2">
+                  Contact your manager to change your availability.
+                </p>
+              )}
+            </div>
 
             <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
             {recentEntries && recentEntries.length > 0 ? (
