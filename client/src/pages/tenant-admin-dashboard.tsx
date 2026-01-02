@@ -315,7 +315,7 @@ export default function TenantAdminDashboard() {
     const isManager = role === "manager";
 
     return (
-      <ScrollArea className="h-[60vh] pr-4">
+      <div className="h-[60vh] overflow-y-auto pr-4">
         <div className="space-y-6">
           <div>
             <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
@@ -335,7 +335,7 @@ export default function TenantAdminDashboard() {
                           <SelectValue placeholder="Select a role" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent position="popper" className="z-[100]">
+                      <SelectContent>
                         <SelectItem value="employee">
                           <div className="flex items-center gap-2">
                             <Users className="h-4 w-4" />
@@ -371,7 +371,7 @@ export default function TenantAdminDashboard() {
                             <SelectValue placeholder="Select view scope" />
                           </SelectTrigger>
                         </FormControl>
-                        <SelectContent position="popper" className="z-[100]">
+                        <SelectContent>
                           <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
                           <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
                         </SelectContent>
@@ -400,7 +400,7 @@ export default function TenantAdminDashboard() {
                           <SelectValue placeholder="Select department" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent position="popper" className="z-[100]">
+                      <SelectContent>
                         <SelectItem value="none">No Department</SelectItem>
                         {departments?.map((dept) => (
                           <SelectItem key={dept.id} value={dept.id}>
@@ -577,7 +577,7 @@ export default function TenantAdminDashboard() {
                           <SelectValue placeholder="Select document type" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent position="popper" className="z-[100]">
+                      <SelectContent>
                         <SelectItem value="PASSPORT">Passport</SelectItem>
                         <SelectItem value="NATIONAL_ID">National ID</SelectItem>
                         <SelectItem value="OTHER">Other</SelectItem>
@@ -639,7 +639,7 @@ export default function TenantAdminDashboard() {
             </div>
           </div>
         </div>
-      </ScrollArea>
+      </div>
     );
   };
 
