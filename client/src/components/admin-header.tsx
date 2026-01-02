@@ -1,0 +1,164 @@
+import { Clock, Settings, Building, MapPin, Tag, LogOut, ArrowLeft, Link2, Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useLocation } from "wouter";
+import { useAuth } from "@/lib/auth-context";
+import { useState } from "react";
+
+interface AdminHeaderProps {
+  activeTab?: "dashboard" | "employees";
+  onTabChange?: (tab: "dashboard" | "employees") => void;
+  showBackButton?: boolean;
+  pageTitle?: string;
+  pageDescription?: string;
+  employeeLoginUrl?: string | null;
+}
+
+export function AdminHeader({
+  activeTab,
+  onTabChange,
+  showBackButton = false,
+  pageTitle,
+  pageDescription,
+  employeeLoginUrl,
+}: AdminHeaderProps) {
+  const [, setLocation] = useLocation();
+  const { user, logout } = useAuth();
+  const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    setLocation("/");
+  };
+
+  const handleCopyLoginUrl = async () => {
+    if (employeeLoginUrl) {
+      await navigator.clipboard.writeText(employeeLoginUrl);
+      setCopiedLoginUrl(true);
+      setTimeout(() => setCopiedLoginUrl(false), 2000);
+    }
+  };
+
+  const handleBack = () => {
+    window.history.back();
+  };
+
+  const isAdmin = user?.role === "tenant_admin";
+
+  return (
+    <header className="sticky top-0 z-50 bg-background border-b">
+      <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        {showBackButton ? (
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleBack}
+              data-testid="button-back"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            {pageTitle && (
+              <div>
+                <h1 className="text-xl font-bold">{pageTitle}</h1>
+                {pageDescription && (
+                  <p className="text-sm text-muted-foreground">{pageDescription}</p>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Clock className="h-6 w-6 text-primary" />
+            <span className="text-xl font-bold">PunchPlex</span>
+          </div>
+        )}
+
+        {onTabChange && (
+          <nav className="flex items-center gap-1">
+            <Button
+              variant={activeTab === "dashboard" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => onTabChange("dashboard")}
+              data-testid="nav-dashboard"
+            >
+              Dashboard
+            </Button>
+            <Button
+              variant={activeTab === "employees" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => onTabChange("employees")}
+              data-testid="nav-employees"
+            >
+              Employees
+            </Button>
+          </nav>
+        )}
+
+        <div className="flex items-center gap-2">
+          {employeeLoginUrl && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCopyLoginUrl}
+              data-testid="button-copy-login-url"
+            >
+              {copiedLoginUrl ? (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-4 w-4 mr-2" />
+                  Copy Login Link
+                </>
+              )}
+            </Button>
+          )}
+          {user && !showBackButton && (
+            <span className="text-sm text-muted-foreground hidden lg:block">
+              {user.fullName}
+            </span>
+          )}
+          <ThemeToggle />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" data-testid="nav-settings">
+                <Settings className="h-5 w-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {isAdmin && (
+                <>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
+                    <Building className="h-4 w-4 mr-2" />
+                    Departments
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
+                    <MapPin className="h-4 w-4 mr-2" />
+                    Locations
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/skill-roles")} data-testid="nav-skill-roles">
+                    <Tag className="h-4 w-4 mr-2" />
+                    Skill Roles
+                  </DropdownMenuItem>
+                </>
+              )}
+              <DropdownMenuItem onClick={handleLogout} data-testid="button-logout">
+                <LogOut className="h-4 w-4 mr-2" />
+                Logout
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </header>
+  );
+}

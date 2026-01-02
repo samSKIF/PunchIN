@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AdminHeader } from "@/components/admin-header";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/lib/auth-context";
@@ -164,20 +165,11 @@ export default function DepartmentsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-50 bg-background border-b">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/admin")} data-testid="button-back">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div>
-              <h1 className="text-xl font-bold">Departments</h1>
-              <p className="text-sm text-muted-foreground">Manage your company teams</p>
-            </div>
-          </div>
-          <ThemeToggle />
-        </div>
-      </header>
+      <AdminHeader
+        showBackButton
+        pageTitle="Departments"
+        pageDescription="Manage your company teams"
+      />
 
       <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="flex justify-between items-center mb-6">

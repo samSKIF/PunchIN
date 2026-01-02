@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AdminHeader } from "@/components/admin-header";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/lib/auth-context";
@@ -307,23 +308,11 @@ export default function LocationsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-50 bg-background border-b">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => window.location.href = "/admin"}
-              data-testid="button-back"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <MapPin className="h-6 w-6 text-primary" />
-            <h1 className="text-xl font-bold">Work Locations</h1>
-          </div>
-          <ThemeToggle />
-        </div>
-      </header>
+      <AdminHeader
+        showBackButton
+        pageTitle="Work Locations"
+        pageDescription="Manage work locations for employee check-in"
+      />
 
       <main className="max-w-7xl mx-auto px-4 py-6">
         <div className="grid gap-6 lg:grid-cols-2">

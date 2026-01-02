@@ -22,6 +22,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDes
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AdminHeader } from "@/components/admin-header";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { ActiveBadge } from "@/components/status-badge";
 import { useAuth } from "@/lib/auth-context";
@@ -392,74 +393,12 @@ export default function EmployeeProfilePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-50 bg-background border-b">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">PunchPlex</span>
-          </div>
-          <nav className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setLocation("/admin")}
-              data-testid="nav-dashboard"
-            >
-              Dashboard
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setLocation("/admin")}
-              data-testid="nav-employees"
-            >
-              Employees
-            </Button>
-          </nav>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" data-testid="nav-settings">
-                  <Settings className="h-5 w-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
-                  <Building className="h-4 w-4 mr-2" />
-                  Departments
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
-                  <MapPin className="h-4 w-4 mr-2" />
-                  Locations
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setLocation("/admin/skill-roles")} data-testid="nav-skill-roles">
-                  <Tag className="h-4 w-4 mr-2" />
-                  Skill Roles
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => { logout(); setLocation("/"); }} data-testid="button-logout">
-                  <LogOut className="h-4 w-4 mr-2" />
-                  Logout
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      </header>
+      <AdminHeader
+        showBackButton
+        pageTitle={employee.fullName}
+      />
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setLocation("/admin")}
-            className="gap-1"
-            data-testid="button-back"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Employees
-          </Button>
-        </div>
         
         <div className="relative mb-8">
           <div className="h-32 bg-gradient-to-r from-primary/20 via-primary/10 to-transparent rounded-xl" />

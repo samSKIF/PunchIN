@@ -20,6 +20,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AdminHeader } from "@/components/admin-header";
 import { ActiveBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -823,83 +824,11 @@ export default function TenantAdminDashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-50 bg-background border-b">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">PunchPlex</span>
-          </div>
-          <nav className="flex items-center gap-1">
-            <Button
-              variant={activeTab === "dashboard" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setActiveTab("dashboard")}
-              data-testid="nav-dashboard"
-            >
-              Dashboard
-            </Button>
-            <Button
-              variant={activeTab === "employees" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setActiveTab("employees")}
-              data-testid="nav-employees"
-            >
-              Employees
-            </Button>
-          </nav>
-          <div className="flex items-center gap-2">
-            {employeeLoginUrl && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleCopyLoginUrl}
-                data-testid="button-copy-login-url"
-              >
-                {copiedLoginUrl ? (
-                  <>
-                    <Check className="h-4 w-4 mr-2" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="h-4 w-4 mr-2" />
-                    Copy Login Link
-                  </>
-                )}
-              </Button>
-            )}
-            <span className="text-sm text-muted-foreground hidden lg:block">
-              {user?.fullName}
-            </span>
-            <ThemeToggle />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" data-testid="nav-settings">
-                  <Settings className="h-5 w-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setLocation("/admin/departments")} data-testid="nav-departments">
-                  <Building className="h-4 w-4 mr-2" />
-                  Departments
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
-                  <MapPin className="h-4 w-4 mr-2" />
-                  Locations
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setLocation("/admin/skill-roles")} data-testid="nav-skill-roles">
-                  <Tag className="h-4 w-4 mr-2" />
-                  Skill Roles
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleLogout} data-testid="button-logout">
-                  <LogOut className="h-4 w-4 mr-2" />
-                  Logout
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      </header>
+      <AdminHeader
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        employeeLoginUrl={employeeLoginUrl}
+      />
 
       <main className="max-w-7xl mx-auto px-4 py-8">
         {activeTab === "dashboard" && (
