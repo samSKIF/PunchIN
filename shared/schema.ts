@@ -242,20 +242,21 @@ export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
 export type SubscriptionStatus = "active" | "trial" | "suspended" | "cancelled";
 export type TimeEntryStatus = "clocked_in" | "on_break" | "clocked_out";
 
-// Login request schemas - now with company code for tenant-scoped login
+// Login request schemas
+// Admin/Manager login uses globally unique email + password
 export const adminLoginSchema = z.object({
-  companyCode: z.string().min(1, "Company code is required"),
-  username: z.string().min(1, "Username is required"),
+  email: z.string().email("Valid email is required"),
   password: z.string().min(1, "Password is required"),
 });
 
+// Employee login uses company code + username + PIN
 export const employeeLoginSchema = z.object({
   companyCode: z.string().min(1, "Company code is required"),
   username: z.string().min(1, "Username is required"),
   pin: z.string().length(4, "PIN must be 4 digits"),
 });
 
-// Super admin login doesn't need company code
+// Super admin login uses username + password
 export const superAdminLoginSchema = z.object({
   username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),

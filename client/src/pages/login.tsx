@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,8 +16,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest } from "@/lib/queryClient";
 
 const adminLoginSchema = z.object({
-  companyCode: z.string().min(1, "Company code is required"),
-  username: z.string().min(1, "Username is required"),
+  email: z.string().email("Valid email is required"),
   password: z.string().min(1, "Password is required"),
 });
 
@@ -48,8 +47,7 @@ export default function LoginPage() {
   const adminForm = useForm<AdminLoginForm>({
     resolver: zodResolver(adminLoginSchema),
     defaultValues: {
-      companyCode: "",
-      username: "",
+      email: "",
       password: "",
     },
   });
@@ -62,10 +60,12 @@ export default function LoginPage() {
     },
   });
 
+  const savedCompanyCode = typeof window !== "undefined" ? localStorage.getItem("workpunch_company_code") || "" : "";
+  
   const employeeForm = useForm<EmployeeLoginForm>({
     resolver: zodResolver(employeeLoginSchema),
     defaultValues: {
-      companyCode: "",
+      companyCode: savedCompanyCode,
       username: "",
     },
   });
@@ -84,7 +84,7 @@ export default function LoginPage() {
     } catch (error) {
       toast({
         title: "Login failed",
-        description: "Invalid company code, username or password. Please try again.",
+        description: "Invalid email or password. Please try again.",
         variant: "destructive",
       });
       setIsLoading(false);
@@ -113,6 +113,8 @@ export default function LoginPage() {
   };
 
   const handleEmployeeUsernameSubmit = async (data: EmployeeLoginForm) => {
+    // Save company code to localStorage for next time
+    localStorage.setItem("workpunch_company_code", data.companyCode.toUpperCase());
     setEmployeeData({ companyCode: data.companyCode, username: data.username });
     setShowPinPad(true);
   };
@@ -190,32 +192,16 @@ export default function LoginPage() {
                   <form onSubmit={adminForm.handleSubmit(handleAdminLogin)} className="space-y-4">
                     <FormField
                       control={adminForm.control}
-                      name="companyCode"
+                      name="email"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Company Code</FormLabel>
+                          <FormLabel>Email</FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="Enter your company code"
+                              type="email"
+                              placeholder="admin@company.com"
                               {...field}
-                              data-testid="input-admin-company-code"
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={adminForm.control}
-                      name="username"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Username</FormLabel>
-                          <FormControl>
-                            <Input
-                              placeholder="Enter your username"
-                              {...field}
-                              data-testid="input-admin-username"
+                              data-testid="input-admin-email"
                             />
                           </FormControl>
                           <FormMessage />

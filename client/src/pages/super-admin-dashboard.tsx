@@ -24,7 +24,7 @@ const createTenantSchema = z.object({
   name: z.string().min(1, "Company name is required"),
   companyCode: z.string().min(2, "Company code must be at least 2 characters").max(20, "Company code must be at most 20 characters").regex(/^[A-Za-z0-9]+$/, "Company code can only contain letters and numbers"),
   subscriptionStatus: z.enum(["active", "trial", "suspended", "cancelled"]),
-  adminUsername: z.string().min(3, "Admin username must be at least 3 characters"),
+  adminEmail: z.string().email("Valid admin email is required"),
   adminPassword: z.string().min(6, "Admin password must be at least 6 characters"),
   adminFullName: z.string().min(1, "Admin full name is required"),
 });
@@ -71,7 +71,7 @@ export default function SuperAdminDashboard() {
       name: "",
       companyCode: "",
       subscriptionStatus: "trial",
-      adminUsername: "",
+      adminEmail: "",
       adminPassword: "",
       adminFullName: "",
     },
@@ -211,13 +211,14 @@ export default function SuperAdminDashboard() {
                       />
                       <FormField
                         control={form.control}
-                        name="adminUsername"
+                        name="adminEmail"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Admin Username</FormLabel>
+                            <FormLabel>Admin Email</FormLabel>
                             <FormControl>
-                              <Input placeholder="johndoe" {...field} data-testid="input-admin-username" />
+                              <Input type="email" placeholder="admin@company.com" {...field} data-testid="input-admin-email" />
                             </FormControl>
+                            <p className="text-xs text-muted-foreground">Used for admin login (must be unique)</p>
                             <FormMessage />
                           </FormItem>
                         )}

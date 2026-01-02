@@ -85,19 +85,13 @@ export async function registerRoutes(
     }
   });
 
-  // Admin login (company code + username + password)
+  // Admin login (email + password - globally unique email)
   app.post("/api/auth/login/admin", async (req, res) => {
     try {
       const data = adminLoginSchema.parse(req.body);
       
-      // Find tenant by company code
-      const tenant = await storage.getTenantByCompanyCode(data.companyCode);
-      if (!tenant) {
-        return res.status(401).json({ error: "Invalid company code" });
-      }
-
-      // Find user by tenant and username
-      const user = await storage.getUserByTenantAndUsername(tenant.id, data.username);
+      // Find user by email (globally unique)
+      const user = await storage.getUserByEmail(data.email);
       
       if (!user || !user.passwordHash) {
         return res.status(401).json({ error: "Invalid credentials" });
@@ -114,6 +108,12 @@ export async function registerRoutes(
 
       if (!user.isActive) {
         return res.status(403).json({ error: "Account is inactive" });
+      }
+
+      // Get tenant info
+      let tenant = null;
+      if (user.tenantId) {
+        tenant = await storage.getTenant(user.tenantId);
       }
 
       req.session.userId = user.id;
@@ -194,16 +194,26 @@ export async function registerRoutes(
   // Create tenant with admin user
   app.post("/api/tenants", requireRole("super_admin"), async (req, res) => {
     try {
-      const { name, companyCode, subscriptionStatus, adminUsername, adminPassword, adminFullName } = req.body;
+      const { name, companyCode, subscriptionStatus, adminEmail, adminPassword, adminFullName } = req.body;
 
       if (!companyCode) {
         return res.status(400).json({ error: "Company code is required" });
+      }
+
+      if (!adminEmail) {
+        return res.status(400).json({ error: "Admin email is required" });
       }
 
       // Check if company code already exists
       const existingTenant = await storage.getTenantByCompanyCode(companyCode);
       if (existingTenant) {
         return res.status(400).json({ error: "Company code already exists" });
+      }
+
+      // Check if email is already in use
+      const existingUser = await storage.getUserByEmail(adminEmail);
+      if (existingUser) {
+        return res.status(400).json({ error: "Email is already in use" });
       }
 
       // Create tenant
@@ -214,10 +224,12 @@ export async function registerRoutes(
       });
 
       // Create tenant admin user with hashed password
+      // Use email as username for admin users (since they login with email)
       const hashedPassword = await hashPassword(adminPassword);
       const adminUser = await storage.createUser({
         tenantId: tenant.id,
-        username: adminUsername,
+        username: adminEmail.split("@")[0], // Use email prefix as username
+        email: adminEmail,
         fullName: adminFullName,
         passwordHash: hashedPassword,
         role: "tenant_admin",
