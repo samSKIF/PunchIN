@@ -108,7 +108,7 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={EmployeePunchPage} 
-            allowedRoles={["employee"]} 
+            allowedRoles={["employee", "manager", "tenant_admin"]} 
           />
         )}
       </Route>
