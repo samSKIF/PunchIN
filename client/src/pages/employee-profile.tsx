@@ -158,6 +158,13 @@ export default function EmployeeProfilePage() {
 
   const { data: employeeSkillRoles } = useQuery<SkillRole[]>({
     queryKey: ["/api/employees", id, "skill-roles"],
+    queryFn: async () => {
+      const response = await fetch(`/api/employees/${id}/skill-roles`);
+      if (!response.ok) throw new Error("Failed to fetch skill roles");
+      const data = await response.json();
+      // Map nested skillRole to flat structure
+      return data.map((item: any) => item.skillRole);
+    },
     enabled: !!id,
   });
 
