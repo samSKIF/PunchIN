@@ -878,6 +878,43 @@ export async function registerRoutes(
 
   // ==================== SCHEDULER ROUTES (Admin/Manager) ====================
 
+  // Get employees by tenant (for scheduler dropdown - includes all active employees)
+  // NOTE: This route MUST be defined before /api/scheduler/:locationId to avoid route matching issues
+  app.get("/api/scheduler/employees", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const employees = await storage.getManagersAndEmployeesByTenant(req.session.tenantId!);
+      const activeEmployees = employees.filter(e => e.isActive && (e.role === "employee" || e.role === "manager"));
+      res.json(activeEmployees.map(getSafeUser));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch employees" });
+    }
+  });
+
+  // Get employees with their skill roles for drag-and-drop scheduler
+  // NOTE: This route MUST be defined before /api/scheduler/:locationId to avoid route matching issues
+  app.get("/api/scheduler/employees-with-skills", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      const locationId = req.query.locationId as string | undefined;
+      let tenantId = req.session.tenantId!;
+      
+      if (locationId) {
+        const location = await storage.getLocation(locationId);
+        if (!location || location.tenantId !== req.session.tenantId) {
+          return res.status(404).json({ error: "Location not found" });
+        }
+        tenantId = location.tenantId;
+      }
+      
+      const employeesWithSkills = await storage.getEmployeesWithSkillRoles(tenantId);
+      res.json(employeesWithSkills.map(({ user, skillRoleIds }) => ({
+        ...getSafeUser(user),
+        skillRoleIds,
+      })));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch employees with skills" });
+    }
+  });
+
   // Get schedules for a location within a date range
   app.get("/api/scheduler/:locationId", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
@@ -1051,43 +1088,6 @@ export async function registerRoutes(
       res.json({ published: unpublishedIds.length });
     } catch (error) {
       res.status(500).json({ error: "Failed to publish schedules" });
-    }
-  });
-
-  // Get employees by tenant (for scheduler dropdown - includes all active employees)
-  app.get("/api/scheduler/employees", requireRole("tenant_admin", "manager"), async (req, res) => {
-    try {
-      const employees = await storage.getManagersAndEmployeesByTenant(req.session.tenantId!);
-      // Filter to active employees only
-      const activeEmployees = employees.filter(e => e.isActive && (e.role === "employee" || e.role === "manager"));
-      res.json(activeEmployees.map(getSafeUser));
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch employees" });
-    }
-  });
-
-  // Get employees with their skill roles for drag-and-drop scheduler
-  app.get("/api/scheduler/employees-with-skills", requireRole("tenant_admin", "manager"), async (req, res) => {
-    try {
-      const locationId = req.query.locationId as string | undefined;
-      let tenantId = req.session.tenantId!;
-      
-      // If locationId is provided, validate and use its tenant for security
-      if (locationId) {
-        const location = await storage.getLocation(locationId);
-        if (!location || location.tenantId !== req.session.tenantId) {
-          return res.status(404).json({ error: "Location not found" });
-        }
-        tenantId = location.tenantId;
-      }
-      
-      const employeesWithSkills = await storage.getEmployeesWithSkillRoles(tenantId);
-      res.json(employeesWithSkills.map(({ user, skillRoleIds }) => ({
-        ...getSafeUser(user),
-        skillRoleIds,
-      })));
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch employees with skills" });
     }
   });
 
