@@ -8,7 +8,7 @@ import { format, formatDistanceToNow, differenceInMinutes, differenceInHours } f
 import { 
   ArrowLeft, Clock, MapPin, Building, Calendar, Mail, Phone, 
   User, Briefcase, DollarSign, Timer, Coffee, LogIn, LogOut,
-  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check, Tag
+  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check, Tag, CalendarClock, Save
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,7 +28,15 @@ import { ActiveBadge } from "@/components/status-badge";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { User as UserType, TimeEntry, Location, Department, SkillRole } from "@shared/schema";
+import { WeeklyScheduleEditor, getDefaultSchedule } from "@/components/weekly-schedule-editor";
+import type { User as UserType, TimeEntry, Location, Department, SkillRole, EmployeeAvailability, DayOfWeek } from "@shared/schema";
+
+interface DaySchedule {
+  dayOfWeek: DayOfWeek;
+  isAvailable: boolean;
+  startTime: string | null;
+  endTime: string | null;
+}
 
 const editEmployeeSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
@@ -172,6 +180,91 @@ export default function EmployeeProfilePage() {
   const { data: skillRoles } = useQuery<SkillRole[]>({
     queryKey: ["/api/skill-roles"],
   });
+
+  const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string }>({
+    queryKey: ["/api/tenant/settings"],
+  });
+
+  const { data: employeeAvailabilityData } = useQuery<EmployeeAvailability[]>({
+    queryKey: ["/api/employees", id, "availability"],
+    queryFn: async () => {
+      const response = await fetch(`/api/employees/${id}/availability`, {
+        credentials: "include",
+      });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!id,
+  });
+
+  const [availability, setAvailability] = useState<DaySchedule[]>([]);
+  const [availabilityDirty, setAvailabilityDirty] = useState(false);
+
+  useEffect(() => {
+    if (employeeAvailabilityData && employeeAvailabilityData.length > 0) {
+      const mapped: DaySchedule[] = employeeAvailabilityData.map((a) => ({
+        dayOfWeek: a.dayOfWeek,
+        isAvailable: a.isAvailable,
+        startTime: a.startTime,
+        endTime: a.endTime,
+      }));
+      setAvailability(mapped);
+    } else {
+      const defaultAvail = getDefaultSchedule().map(d => ({
+        dayOfWeek: d.dayOfWeek,
+        isAvailable: d.isOpen,
+        startTime: d.openTime,
+        endTime: d.closeTime,
+      }));
+      setAvailability(defaultAvail);
+    }
+    setAvailabilityDirty(false);
+  }, [employeeAvailabilityData]);
+
+  const saveAvailabilityMutation = useMutation({
+    mutationFn: async (data: DaySchedule[]) => {
+      const response = await apiRequest("PUT", `/api/employees/${id}/availability`, { 
+        availability: data.map(a => ({
+          dayOfWeek: a.dayOfWeek,
+          isAvailable: a.isAvailable,
+          startTime: a.startTime,
+          endTime: a.endTime,
+        }))
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees", id, "availability"] });
+      toast({
+        title: "Availability saved",
+        description: "The employee's availability has been updated.",
+      });
+      setAvailabilityDirty(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save availability.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAvailabilityChange = (newSchedule: any[]) => {
+    const mapped: DaySchedule[] = newSchedule.map(d => ({
+      dayOfWeek: d.dayOfWeek,
+      isAvailable: d.isOpen ?? d.isAvailable ?? true,
+      startTime: d.openTime ?? d.startTime ?? "09:00",
+      endTime: d.closeTime ?? d.endTime ?? "17:00",
+    }));
+    setAvailability(mapped);
+    setAvailabilityDirty(true);
+  };
+
+  const canEditAvailability = 
+    user?.role === "tenant_admin" ||
+    (tenantSettings?.availabilityEditPermission === "admin_manager" && user?.role === "manager") ||
+    (tenantSettings?.availabilityEditPermission === "admin_manager_employee" && (user?.role === "manager" || user?.id === id));
 
   const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
 
@@ -514,6 +607,7 @@ export default function EmployeeProfilePage() {
             <TabsList>
               <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
               <TabsTrigger value="history" data-testid="tab-history">Time History</TabsTrigger>
+              <TabsTrigger value="availability" data-testid="tab-availability">Availability</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
@@ -787,6 +881,59 @@ export default function EmployeeProfilePage() {
                       <Clock className="h-12 w-12 mx-auto mb-4 opacity-50" />
                       <p>No time entries recorded yet</p>
                     </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="availability">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <CalendarClock className="h-5 w-5" />
+                      Weekly Availability
+                    </CardTitle>
+                    <CardDescription>
+                      {canEditAvailability 
+                        ? "Configure the days and hours this employee is available to work"
+                        : "View the days and hours this employee is available to work"}
+                    </CardDescription>
+                  </div>
+                  {canEditAvailability && availabilityDirty && (
+                    <Button
+                      onClick={() => saveAvailabilityMutation.mutate(availability)}
+                      disabled={saveAvailabilityMutation.isPending}
+                      data-testid="button-save-availability"
+                    >
+                      {saveAvailabilityMutation.isPending ? (
+                        <LoadingSpinner className="h-4 w-4 mr-2" />
+                      ) : (
+                        <Save className="h-4 w-4 mr-2" />
+                      )}
+                      Save Changes
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  <WeeklyScheduleEditor
+                    schedule={availability.map(a => ({
+                      dayOfWeek: a.dayOfWeek,
+                      isOpen: a.isAvailable,
+                      openTime: a.startTime,
+                      closeTime: a.endTime,
+                    }))}
+                    onChange={handleAvailabilityChange}
+                    disabled={!canEditAvailability}
+                    openLabel="Available"
+                    closedLabel="Off"
+                    startTimeLabel="From"
+                    endTimeLabel="To"
+                  />
+                  {!canEditAvailability && (
+                    <p className="text-sm text-muted-foreground mt-4">
+                      Contact your manager or administrator to change your availability.
+                    </p>
                   )}
                 </CardContent>
               </Card>

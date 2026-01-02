@@ -161,6 +161,10 @@ export function AdminHeader({
                     <Tag className="h-4 w-4 mr-2" />
                     Skill Roles
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/settings")} data-testid="nav-tenant-settings">
+                    <Settings className="h-4 w-4 mr-2" />
+                    Settings
+                  </DropdownMenuItem>
                 </>
               )}
               <DropdownMenuItem onClick={handleLogout} data-testid="button-logout">

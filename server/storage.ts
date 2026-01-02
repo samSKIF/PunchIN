@@ -1,5 +1,6 @@
 import { 
   tenants, users, timeEntries, schedules, integrations, locations, departments, skillRoles, userSkillRoles,
+  locationOperatingHours, employeeAvailability,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
   type TimeEntry, type InsertTimeEntry,
@@ -9,6 +10,9 @@ import {
   type Department, type InsertDepartment,
   type SkillRole, type InsertSkillRole,
   type UserSkillRole, type InsertUserSkillRole,
+  type LocationOperatingHours, type InsertLocationOperatingHours,
+  type EmployeeAvailability, type InsertEmployeeAvailability,
+  type DayOfWeek,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, or, inArray, sql } from "drizzle-orm";
@@ -77,6 +81,14 @@ export interface IStorage {
   addUserSkillRole(userSkillRole: InsertUserSkillRole): Promise<UserSkillRole>;
   removeUserSkillRole(userId: string, skillRoleId: string): Promise<boolean>;
   setUserSkillRoles(userId: string, skillRoleIds: string[]): Promise<void>;
+
+  // Location operating hours operations
+  getLocationOperatingHours(locationId: string): Promise<LocationOperatingHours[]>;
+  setLocationOperatingHours(locationId: string, hours: InsertLocationOperatingHours[]): Promise<LocationOperatingHours[]>;
+
+  // Employee availability operations
+  getEmployeeAvailability(userId: string): Promise<EmployeeAvailability[]>;
+  setEmployeeAvailability(userId: string, availability: InsertEmployeeAvailability[]): Promise<EmployeeAvailability[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -398,6 +410,38 @@ export class DatabaseStorage implements IStorage {
         skillRoleIds.map(skillRoleId => ({ userId, skillRoleId }))
       );
     }
+  }
+
+  // Location operating hours operations
+  async getLocationOperatingHours(locationId: string): Promise<LocationOperatingHours[]> {
+    return db.select().from(locationOperatingHours)
+      .where(eq(locationOperatingHours.locationId, locationId));
+  }
+
+  async setLocationOperatingHours(locationId: string, hours: InsertLocationOperatingHours[]): Promise<LocationOperatingHours[]> {
+    await db.delete(locationOperatingHours).where(eq(locationOperatingHours.locationId, locationId));
+    
+    if (hours.length > 0) {
+      const created = await db.insert(locationOperatingHours).values(hours).returning();
+      return created;
+    }
+    return [];
+  }
+
+  // Employee availability operations
+  async getEmployeeAvailability(userId: string): Promise<EmployeeAvailability[]> {
+    return db.select().from(employeeAvailability)
+      .where(eq(employeeAvailability.userId, userId));
+  }
+
+  async setEmployeeAvailability(userId: string, availability: InsertEmployeeAvailability[]): Promise<EmployeeAvailability[]> {
+    await db.delete(employeeAvailability).where(eq(employeeAvailability.userId, userId));
+    
+    if (availability.length > 0) {
+      const created = await db.insert(employeeAvailability).values(availability).returning();
+      return created;
+    }
+    return [];
   }
 }
 

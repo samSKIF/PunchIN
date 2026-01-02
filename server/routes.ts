@@ -609,6 +609,227 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== LOCATION OPERATING HOURS ROUTES ====================
+
+  // Get operating hours for a location
+  app.get("/api/locations/:id/operating-hours", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.id);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+      const hours = await storage.getLocationOperatingHours(req.params.id);
+      res.json(hours);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch operating hours" });
+    }
+  });
+
+  // Set operating hours for a location (admin only)
+  app.put("/api/locations/:id/operating-hours", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.id);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+      
+      const { hours } = req.body;
+      if (!Array.isArray(hours)) {
+        return res.status(400).json({ error: "hours must be an array" });
+      }
+      
+      // Validate and format hours data
+      const formattedHours = hours.map((h: any) => ({
+        locationId: req.params.id,
+        dayOfWeek: h.dayOfWeek,
+        isOpen: h.isOpen ?? true,
+        openTime: h.openTime || null,
+        closeTime: h.closeTime || null,
+      }));
+      
+      const created = await storage.setLocationOperatingHours(req.params.id, formattedHours);
+      res.json(created);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update operating hours" });
+    }
+  });
+
+  // ==================== EMPLOYEE AVAILABILITY ROUTES ====================
+
+  // Get availability for an employee
+  app.get("/api/employees/:id/availability", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      const employee = await storage.getUser(req.params.id);
+      if (!employee || employee.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      // Employees can only view their own availability
+      if (req.session.role === "employee" && req.session.userId !== req.params.id) {
+        return res.status(403).json({ error: "You can only view your own availability" });
+      }
+      
+      // Team Manager permission check
+      if (req.session.role === "manager") {
+        const currentUser = await storage.getUser(req.session.userId!);
+        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES" && req.session.userId !== req.params.id) {
+          if (employee.departmentId !== currentUser?.departmentId) {
+            return res.status(403).json({ error: "You can only view availability for employees in your department" });
+          }
+        }
+      }
+      
+      const availability = await storage.getEmployeeAvailability(req.params.id);
+      res.json(availability);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch availability" });
+    }
+  });
+
+  // Set availability for an employee (permission-based)
+  app.put("/api/employees/:id/availability", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      const employee = await storage.getUser(req.params.id);
+      if (!employee || employee.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      // Get tenant settings for availability edit permission
+      const tenant = await storage.getTenant(req.session.tenantId!);
+      const permission = tenant?.availabilityEditPermission || "admin_only";
+      
+      // Check if current user can edit based on permission settings
+      const canEdit = 
+        req.session.role === "tenant_admin" ||
+        (permission === "admin_manager" && req.session.role === "manager") ||
+        (permission === "admin_manager_employee" && (req.session.role === "manager" || req.session.userId === req.params.id));
+      
+      if (!canEdit) {
+        return res.status(403).json({ error: "You don't have permission to edit availability" });
+      }
+      
+      // Additional check: managers can only edit employees in their department (unless ALL_EMPLOYEES scope)
+      if (req.session.role === "manager" && req.session.userId !== req.params.id) {
+        const currentUser = await storage.getUser(req.session.userId!);
+        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES") {
+          if (employee.departmentId !== currentUser?.departmentId) {
+            return res.status(403).json({ error: "You can only edit availability for employees in your department" });
+          }
+        }
+      }
+      
+      const { availability } = req.body;
+      if (!Array.isArray(availability)) {
+        return res.status(400).json({ error: "availability must be an array" });
+      }
+      
+      // Validate and format availability data
+      const formattedAvailability = availability.map((a: any) => ({
+        userId: req.params.id,
+        dayOfWeek: a.dayOfWeek,
+        isAvailable: a.isAvailable ?? true,
+        startTime: a.startTime || null,
+        endTime: a.endTime || null,
+      }));
+      
+      const created = await storage.setEmployeeAvailability(req.params.id, formattedAvailability);
+      res.json(created);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update availability" });
+    }
+  });
+
+  // Get own availability (employee shortcut)
+  app.get("/api/my-availability", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      const availability = await storage.getEmployeeAvailability(req.session.userId!);
+      res.json(availability);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch your availability" });
+    }
+  });
+
+  // Update own availability (employee shortcut)
+  app.put("/api/my-availability", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      // Get tenant settings for availability edit permission
+      const tenant = await storage.getTenant(req.session.tenantId!);
+      const permission = tenant?.availabilityEditPermission || "admin_only";
+      
+      // Check if employee can edit their own availability
+      const canEdit = 
+        req.session.role === "tenant_admin" ||
+        req.session.role === "manager" ||
+        permission === "admin_manager_employee";
+      
+      if (!canEdit) {
+        return res.status(403).json({ error: "You don't have permission to edit your own availability. Please contact your manager." });
+      }
+      
+      const { availability } = req.body;
+      if (!Array.isArray(availability)) {
+        return res.status(400).json({ error: "availability must be an array" });
+      }
+      
+      // Validate and format availability data
+      const formattedAvailability = availability.map((a: any) => ({
+        userId: req.session.userId!,
+        dayOfWeek: a.dayOfWeek,
+        isAvailable: a.isAvailable ?? true,
+        startTime: a.startTime || null,
+        endTime: a.endTime || null,
+      }));
+      
+      const created = await storage.setEmployeeAvailability(req.session.userId!, formattedAvailability);
+      res.json(created);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update your availability" });
+    }
+  });
+
+  // ==================== TENANT SETTINGS ROUTES ====================
+
+  // Update tenant settings (availability permission)
+  app.patch("/api/tenant/settings", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      
+      const { availabilityEditPermission } = req.body;
+      
+      const updateData: any = {};
+      if (availabilityEditPermission && ["admin_only", "admin_manager", "admin_manager_employee"].includes(availabilityEditPermission)) {
+        updateData.availabilityEditPermission = availabilityEditPermission;
+      }
+      
+      const updated = await storage.updateTenant(req.session.tenantId, updateData);
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update tenant settings" });
+    }
+  });
+
+  // Get tenant settings
+  app.get("/api/tenant/settings", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      
+      const tenant = await storage.getTenant(req.session.tenantId);
+      if (!tenant) {
+        return res.status(404).json({ error: "Tenant not found" });
+      }
+      
+      res.json({
+        availabilityEditPermission: tenant.availabilityEditPermission,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch tenant settings" });
+    }
+  });
+
   // ==================== EMPLOYEE ROUTES (Tenant Admin & Manager) ====================
 
   // Get employees for current tenant with team manager logic

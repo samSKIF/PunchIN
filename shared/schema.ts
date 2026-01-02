@@ -9,6 +9,8 @@ export const subscriptionStatusEnum = pgEnum("subscription_status", ["active", "
 export const timeEntryStatusEnum = pgEnum("time_entry_status", ["clocked_in", "on_break", "clocked_out"]);
 export const identityDocumentTypeEnum = pgEnum("identity_document_type", ["PASSPORT", "NATIONAL_ID", "OTHER"]);
 export const managerViewScopeEnum = pgEnum("manager_view_scope", ["OWN_TEAM", "ALL_EMPLOYEES"]);
+export const availabilityEditPermissionEnum = pgEnum("availability_edit_permission", ["admin_only", "admin_manager", "admin_manager_employee"]);
+export const dayOfWeekEnum = pgEnum("day_of_week", ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 
 // Tenants table - represents companies using the SaaS
 export const tenants = pgTable("tenants", {
@@ -16,6 +18,7 @@ export const tenants = pgTable("tenants", {
   name: text("name").notNull(),
   companyCode: text("company_code").notNull().unique(),
   subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("trial"),
+  availabilityEditPermission: availabilityEditPermissionEnum("availability_edit_permission").notNull().default("admin_only"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -124,6 +127,28 @@ export const userSkillRoles = pgTable("user_skill_roles", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Location operating hours - defines when a location is open each day
+export const locationOperatingHours = pgTable("location_operating_hours", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  locationId: varchar("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+  dayOfWeek: dayOfWeekEnum("day_of_week").notNull(),
+  isOpen: boolean("is_open").notNull().default(true),
+  openTime: text("open_time"), // Format: "HH:MM" in 24h format
+  closeTime: text("close_time"), // Format: "HH:MM" in 24h format
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Employee availability - defines when an employee can work each day
+export const employeeAvailability = pgTable("employee_availability", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  dayOfWeek: dayOfWeekEnum("day_of_week").notNull(),
+  isAvailable: boolean("is_available").notNull().default(true),
+  startTime: text("start_time"), // Format: "HH:MM" in 24h format
+  endTime: text("end_time"), // Format: "HH:MM" in 24h format
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -154,6 +179,21 @@ export const locationsRelations = relations(locations, ({ one, many }) => ({
   }),
   schedules: many(schedules),
   timeEntries: many(timeEntries),
+  operatingHours: many(locationOperatingHours),
+}));
+
+export const locationOperatingHoursRelations = relations(locationOperatingHours, ({ one }) => ({
+  location: one(locations, {
+    fields: [locationOperatingHours.locationId],
+    references: [locations.id],
+  }),
+}));
+
+export const employeeAvailabilityRelations = relations(employeeAvailability, ({ one }) => ({
+  user: one(users, {
+    fields: [employeeAvailability.userId],
+    references: [users.id],
+  }),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -168,6 +208,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   timeEntries: many(timeEntries),
   schedules: many(schedules),
   userSkillRoles: many(userSkillRoles),
+  availability: many(employeeAvailability),
 }));
 
 export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
@@ -272,6 +313,16 @@ export const insertUserSkillRoleSchema = createInsertSchema(userSkillRoles).omit
   createdAt: true,
 });
 
+export const insertLocationOperatingHoursSchema = createInsertSchema(locationOperatingHours).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertEmployeeAvailabilitySchema = createInsertSchema(employeeAvailability).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
@@ -300,12 +351,20 @@ export type InsertSkillRole = z.infer<typeof insertSkillRoleSchema>;
 export type UserSkillRole = typeof userSkillRoles.$inferSelect;
 export type InsertUserSkillRole = z.infer<typeof insertUserSkillRoleSchema>;
 
+export type LocationOperatingHours = typeof locationOperatingHours.$inferSelect;
+export type InsertLocationOperatingHours = z.infer<typeof insertLocationOperatingHoursSchema>;
+
+export type EmployeeAvailability = typeof employeeAvailability.$inferSelect;
+export type InsertEmployeeAvailability = z.infer<typeof insertEmployeeAvailabilitySchema>;
+
 // Auth types
 export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
 export type SubscriptionStatus = "active" | "trial" | "suspended" | "cancelled";
 export type TimeEntryStatus = "clocked_in" | "on_break" | "clocked_out";
 export type IdentityDocumentType = "PASSPORT" | "NATIONAL_ID" | "OTHER";
 export type ManagerViewScope = "OWN_TEAM" | "ALL_EMPLOYEES";
+export type AvailabilityEditPermission = "admin_only" | "admin_manager" | "admin_manager_employee";
+export type DayOfWeek = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
 
 // Login request schemas
 // Admin/Manager login uses globally unique email + password

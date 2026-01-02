@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { MapContainer, TileLayer, Marker, Circle, useMapEvents, useMap } from "react-leaflet";
 import { LatLng, Icon, Map as LeafletMap } from "leaflet";
-import { MapPin, Plus, Trash2, ArrowLeft, Save, Search, Loader2, Pencil } from "lucide-react";
+import { MapPin, Plus, Trash2, ArrowLeft, Save, Search, Loader2, Pencil, Clock } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -17,9 +17,10 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { AdminHeader } from "@/components/admin-header";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { EmptyState } from "@/components/empty-state";
+import { WeeklyScheduleEditor, getDefaultSchedule } from "@/components/weekly-schedule-editor";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Location } from "@shared/schema";
+import type { Location, LocationOperatingHours, DayOfWeek } from "@shared/schema";
 import "leaflet/dist/leaflet.css";
 
 const defaultIcon = new Icon({
@@ -152,11 +153,21 @@ function AddressSearchBox({
   );
 }
 
+interface DaySchedule {
+  dayOfWeek: DayOfWeek;
+  isOpen: boolean;
+  openTime: string | null;
+  closeTime: string | null;
+}
+
 export default function LocationsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<Location | null>(null);
+  const [hoursDialogOpen, setHoursDialogOpen] = useState(false);
+  const [hoursLocation, setHoursLocation] = useState<Location | null>(null);
+  const [operatingHours, setOperatingHours] = useState<DaySchedule[]>(getDefaultSchedule());
   
   const isAdmin = user?.role === "tenant_admin";
   const [selectedPosition, setSelectedPosition] = useState<{ lat: number; lng: number } | null>(null);
@@ -250,6 +261,66 @@ export default function LocationsPage() {
       });
     },
   });
+
+  const saveOperatingHoursMutation = useMutation({
+    mutationFn: async ({ locationId, hours }: { locationId: string; hours: DaySchedule[] }) => {
+      const response = await apiRequest("PUT", `/api/locations/${locationId}/operating-hours`, { hours });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/locations"] });
+      toast({
+        title: "Operating hours saved",
+        description: "The location's operating hours have been updated.",
+      });
+      setHoursDialogOpen(false);
+      setHoursLocation(null);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save operating hours. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleOpenHoursDialog = async (location: Location) => {
+    setHoursLocation(location);
+    try {
+      const response = await fetch(`/api/locations/${location.id}/operating-hours`, {
+        credentials: "include",
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.length > 0) {
+          const mapped = data.map((h: LocationOperatingHours) => ({
+            dayOfWeek: h.dayOfWeek,
+            isOpen: h.isOpen,
+            openTime: h.openTime,
+            closeTime: h.closeTime,
+          }));
+          setOperatingHours(mapped);
+        } else {
+          setOperatingHours(getDefaultSchedule());
+        }
+      } else {
+        setOperatingHours(getDefaultSchedule());
+      }
+    } catch {
+      setOperatingHours(getDefaultSchedule());
+    }
+    setHoursDialogOpen(true);
+  };
+
+  const handleSaveOperatingHours = () => {
+    if (hoursLocation) {
+      saveOperatingHoursMutation.mutate({
+        locationId: hoursLocation.id,
+        hours: operatingHours,
+      });
+    }
+  };
 
   const form = useForm<CreateLocationForm>({
     resolver: zodResolver(createLocationSchema),
@@ -487,6 +558,15 @@ export default function LocationsPage() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              onClick={() => handleOpenHoursDialog(location)}
+                              title="Configure operating hours"
+                              data-testid={`button-hours-location-${location.id}`}
+                            >
+                              <Clock className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               onClick={() => handleEditLocation(location)}
                               data-testid={`button-edit-location-${location.id}`}
                             >
@@ -546,6 +626,45 @@ export default function LocationsPage() {
             </CardContent>
           </Card>
         </div>
+
+        <Dialog open={hoursDialogOpen} onOpenChange={setHoursDialogOpen}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Operating Hours - {hoursLocation?.name}</DialogTitle>
+              <DialogDescription>
+                Set the days and hours when this location is open for work
+              </DialogDescription>
+            </DialogHeader>
+            <WeeklyScheduleEditor
+              schedule={operatingHours}
+              onChange={setOperatingHours}
+              openLabel="Open"
+              closedLabel="Closed"
+              startTimeLabel="Opens"
+              endTimeLabel="Closes"
+            />
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setHoursDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSaveOperatingHours}
+                disabled={saveOperatingHoursMutation.isPending}
+                data-testid="button-save-hours"
+              >
+                {saveOperatingHoursMutation.isPending ? (
+                  <LoadingSpinner className="h-4 w-4 mr-2" />
+                ) : (
+                  <Save className="h-4 w-4 mr-2" />
+                )}
+                Save Hours
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </main>
     </div>
   );
