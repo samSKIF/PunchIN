@@ -90,8 +90,9 @@ export default function TenantAdminDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [newEmployeePin, setNewEmployeePin] = useState<string | null>(null);
+  const [newManagerPassword, setNewManagerPassword] = useState<string | null>(null);
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
-  const [copiedPin, setCopiedPin] = useState(false);
+  const [copiedCredential, setCopiedCredential] = useState(false);
 
   const { data: employees, isLoading } = useQuery<EmployeeWithDept[]>({
     queryKey: ["/api/employees"],
@@ -112,10 +113,16 @@ export default function TenantAdminDashboard() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
-      setNewEmployeePin(data.generatedPin);
+      if (data.defaultPassword) {
+        setNewManagerPassword(data.defaultPassword);
+        setNewEmployeePin(null);
+      } else {
+        setNewEmployeePin(data.generatedPin);
+        setNewManagerPassword(null);
+      }
       toast({
-        title: "Employee created",
-        description: "The new employee has been added successfully.",
+        title: data.defaultPassword ? "Manager created" : "Employee created",
+        description: data.message || "The new account has been added successfully.",
       });
       form.reset();
     },
@@ -251,7 +258,8 @@ export default function TenantAdminDashboard() {
   const handleCloseDialog = () => {
     setIsDialogOpen(false);
     setNewEmployeePin(null);
-    setCopiedPin(false);
+    setNewManagerPassword(null);
+    setCopiedCredential(false);
     form.reset();
   };
 
@@ -259,7 +267,7 @@ export default function TenantAdminDashboard() {
     setIsEditDialogOpen(false);
     setSelectedEmployee(null);
     setRegeneratedPin(null);
-    setCopiedPin(false);
+    setCopiedCredential(false);
     editForm.reset();
   };
 
@@ -269,12 +277,12 @@ export default function TenantAdminDashboard() {
     setIsEditDialogOpen(true);
   };
 
-  const handleCopyPin = async () => {
-    const pin = newEmployeePin || regeneratedPin;
-    if (pin) {
-      await navigator.clipboard.writeText(pin);
-      setCopiedPin(true);
-      setTimeout(() => setCopiedPin(false), 2000);
+  const handleCopyCredential = async () => {
+    const credential = newManagerPassword || newEmployeePin || regeneratedPin;
+    if (credential) {
+      await navigator.clipboard.writeText(credential);
+      setCopiedCredential(true);
+      setTimeout(() => setCopiedCredential(false), 2000);
     }
   };
 
@@ -707,28 +715,34 @@ export default function TenantAdminDashboard() {
                 </Button>
               </DialogTrigger>
             <DialogContent className="max-w-lg">
-              {newEmployeePin ? (
+              {(newEmployeePin || newManagerPassword) ? (
                 <>
                   <DialogHeader>
-                    <DialogTitle>Employee Created Successfully</DialogTitle>
+                    <DialogTitle>
+                      {newManagerPassword ? "Manager Created Successfully" : "Employee Created Successfully"}
+                    </DialogTitle>
                     <DialogDescription>
-                      Save this PIN code - it won't be shown again
+                      {newManagerPassword 
+                        ? "Save this password - the manager should change it after first login"
+                        : "Save this PIN code - it won't be shown again"}
                     </DialogDescription>
                   </DialogHeader>
                   <div className="py-6">
                     <div className="bg-muted rounded-lg p-6 text-center">
-                      <p className="text-sm text-muted-foreground mb-2">Employee PIN Code</p>
+                      <p className="text-sm text-muted-foreground mb-2">
+                        {newManagerPassword ? "Default Password" : "Employee PIN Code"}
+                      </p>
                       <div className="flex items-center justify-center gap-2">
-                        <p className="text-4xl font-mono font-bold tracking-widest" data-testid="text-generated-pin">
-                          {newEmployeePin}
+                        <p className="text-4xl font-mono font-bold tracking-widest" data-testid="text-generated-credential">
+                          {newManagerPassword || newEmployeePin}
                         </p>
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={handleCopyPin}
-                          data-testid="button-copy-pin"
+                          onClick={handleCopyCredential}
+                          data-testid="button-copy-credential"
                         >
-                          {copiedPin ? (
+                          {copiedCredential ? (
                             <Check className="h-5 w-5 text-green-500" />
                           ) : (
                             <Copy className="h-5 w-5" />
@@ -737,7 +751,9 @@ export default function TenantAdminDashboard() {
                       </div>
                     </div>
                     <p className="text-sm text-muted-foreground text-center mt-4">
-                      Share this PIN with the employee for kiosk login
+                      {newManagerPassword 
+                        ? "Share this password with the manager. They can login with their email and this password."
+                        : "Share this PIN with the employee for kiosk login"}
                     </p>
                   </div>
                   <Button onClick={handleCloseDialog} className="w-full" data-testid="button-done">
@@ -921,10 +937,10 @@ export default function TenantAdminDashboard() {
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={handleCopyPin}
+                  onClick={handleCopyCredential}
                   data-testid="button-copy-regenerated-pin"
                 >
-                  {copiedPin ? (
+                  {copiedCredential ? (
                     <>
                       <Check className="h-4 w-4 mr-2" />
                       Copied

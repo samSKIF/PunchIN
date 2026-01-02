@@ -592,14 +592,20 @@ export async function registerRoutes(
         return res.status(400).json({ error: "This username is already taken. Please choose a different username." });
       }
 
-      // Generate PIN and hash it
-      const pin = generatePin();
-      const hashedPin = await hashPin(pin);
+      // For managers: use default password "123456"
+      // For employees: generate a PIN
+      let pin: string | null = null;
+      let hashedPin: string | null = null;
+      let hashedPassword: string | null = null;
+      const DEFAULT_MANAGER_PASSWORD = "123456";
       
-      // Hash password if provided
-      let hashedPassword = null;
-      if (password) {
-        hashedPassword = await hashPassword(password);
+      if (role === "manager") {
+        // Managers get a default password
+        hashedPassword = await hashPassword(DEFAULT_MANAGER_PASSWORD);
+      } else {
+        // Regular employees get a PIN
+        pin = generatePin();
+        hashedPin = await hashPin(pin);
       }
 
       const employee = await storage.createUser({
@@ -627,10 +633,16 @@ export async function registerRoutes(
         managerViewScope: role === "manager" ? (managerViewScope || "OWN_TEAM") : null,
       });
 
-      res.status(201).json({ 
-        employee: getSafeUser(employee), 
-        generatedPin: pin 
-      });
+      // Return appropriate credentials based on role
+      const response: any = { employee: getSafeUser(employee) };
+      if (role === "manager") {
+        response.defaultPassword = DEFAULT_MANAGER_PASSWORD;
+        response.message = "Manager created with default password. They should change it after first login.";
+      } else {
+        response.generatedPin = pin;
+      }
+      
+      res.status(201).json(response);
     } catch (error) {
       console.error("Create employee error:", error);
       res.status(500).json({ error: "Failed to create employee" });
