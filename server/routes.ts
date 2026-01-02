@@ -805,7 +805,7 @@ export async function registerRoutes(
         isActive, password, regeneratePin, role: requestedRole,
         hiringDate, profilePictureUrl,
         identityDocumentType, identityDocumentNumber, identityDocumentUrl,
-        managerViewScope
+        managerViewScope, skillRoleIds
       } = req.body;
 
       const updates: any = {};
@@ -878,6 +878,11 @@ export async function registerRoutes(
       }
 
       const employee = await storage.updateUser(req.params.id, updates);
+      
+      // Update skill roles if provided
+      if (Array.isArray(skillRoleIds)) {
+        await storage.setUserSkillRoles(req.params.id, skillRoleIds);
+      }
       
       const response: any = { employee: getSafeUser(employee!) };
       if (newPin) {
