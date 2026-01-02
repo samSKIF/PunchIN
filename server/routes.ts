@@ -529,13 +529,17 @@ export async function registerRoutes(
         fullName, username, email, phone, 
         jobTitle, departmentId, hourlyRate, maxWeeklyHours, 
         overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
-        password
+        password, role: requestedRole
       } = req.body;
+
+      if (!fullName || !username) {
+        return res.status(400).json({ error: "Full name and username are required" });
+      }
       
       // Check if username exists within this tenant
       const existing = await storage.getUserByTenantAndUsername(req.session.tenantId, username);
       if (existing) {
-        return res.status(400).json({ error: "Username already exists in this company" });
+        return res.status(400).json({ error: "This username is already taken. Please choose a different username." });
       }
 
       // Generate PIN and hash it
@@ -548,9 +552,9 @@ export async function registerRoutes(
         hashedPassword = await hashPassword(password);
       }
 
-      // Determine role
+      // Determine role - use provided role or fall back to logic
       let role: "employee" | "manager" = "employee";
-      if (canManageSchedules) {
+      if (requestedRole === "manager" || canManageSchedules) {
         role = "manager";
       }
 
@@ -570,7 +574,7 @@ export async function registerRoutes(
         maxWeeklyHours: maxWeeklyHours ? parseFloat(maxWeeklyHours) : 40.0,
         overtimeAllowed: overtimeAllowed || false,
         canEditOwnTimesheets: canEditOwnTimesheets || false,
-        canManageSchedules: canManageSchedules || false,
+        canManageSchedules: role === "manager" ? true : (canManageSchedules || false),
       });
 
       res.status(201).json({ 

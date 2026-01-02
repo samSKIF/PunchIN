@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
@@ -26,6 +27,7 @@ const createEmployeeSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
+  role: z.enum(["employee", "manager"]),
 });
 
 type CreateEmployeeForm = z.infer<typeof createEmployeeSchema>;
@@ -50,6 +52,10 @@ export default function TenantAdminDashboard() {
   const createEmployeeMutation = useMutation({
     mutationFn: async (data: CreateEmployeeForm) => {
       const response = await apiRequest("POST", "/api/employees", data);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to create employee");
+      }
       return response.json();
     },
     onSuccess: (data) => {
@@ -61,10 +67,10 @@ export default function TenantAdminDashboard() {
       });
       form.reset();
     },
-    onError: () => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
-        description: "Failed to create employee. Please try again.",
+        description: error.message || "Failed to create employee. Please try again.",
         variant: "destructive",
       });
     },
@@ -77,6 +83,7 @@ export default function TenantAdminDashboard() {
       username: "",
       email: "",
       phone: "",
+      role: "employee",
     },
   });
 
@@ -277,6 +284,40 @@ export default function TenantAdminDashboard() {
                             <FormControl>
                               <Input placeholder="+1 555 123 4567" {...field} data-testid="input-employee-phone" />
                             </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="role"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Role</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                              <FormControl>
+                                <SelectTrigger data-testid="select-employee-role">
+                                  <SelectValue placeholder="Select a role" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="employee">
+                                  <div className="flex items-center gap-2">
+                                    <Users className="h-4 w-4" />
+                                    <span>Employee</span>
+                                  </div>
+                                </SelectItem>
+                                <SelectItem value="manager">
+                                  <div className="flex items-center gap-2">
+                                    <UserCog className="h-4 w-4" />
+                                    <span>Manager</span>
+                                  </div>
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">
+                              Managers can view and manage employees in their department
+                            </p>
                             <FormMessage />
                           </FormItem>
                         )}
