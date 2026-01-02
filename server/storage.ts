@@ -57,7 +57,13 @@ export interface IStorage {
   // Schedule operations
   getSchedulesByUser(userId: string): Promise<Schedule[]>;
   getSchedulesByTenant(tenantId: string): Promise<Schedule[]>;
+  getSchedulesByLocationAndDateRange(locationId: string, startDate: Date, endDate: Date): Promise<Array<Schedule & { user: User | null; skillRole: SkillRole | null }>>;
+  getSchedule(id: string): Promise<Schedule | undefined>;
   createSchedule(schedule: InsertSchedule): Promise<Schedule>;
+  updateSchedule(id: string, schedule: Partial<InsertSchedule>): Promise<Schedule | undefined>;
+  deleteSchedule(id: string): Promise<boolean>;
+  publishSchedules(scheduleIds: string[]): Promise<void>;
+  countUnpublishedSchedules(locationId: string, startDate: Date, endDate: Date): Promise<number>;
 
   // Integration operations
   getIntegrationsByTenant(tenantId: string): Promise<Integration[]>;
@@ -315,6 +321,67 @@ export class DatabaseStorage implements IStorage {
   async createSchedule(schedule: InsertSchedule): Promise<Schedule> {
     const [created] = await db.insert(schedules).values(schedule).returning();
     return created;
+  }
+
+  async getSchedulesByLocationAndDateRange(
+    locationId: string, 
+    startDate: Date, 
+    endDate: Date
+  ): Promise<Array<Schedule & { user: User | null; skillRole: SkillRole | null }>> {
+    const results = await db.select({
+      schedule: schedules,
+      user: users,
+      skillRole: skillRoles,
+    })
+    .from(schedules)
+    .leftJoin(users, eq(schedules.userId, users.id))
+    .leftJoin(skillRoles, eq(schedules.skillRoleId, skillRoles.id))
+    .where(and(
+      eq(schedules.locationId, locationId),
+      sql`${schedules.startTime} >= ${startDate}`,
+      sql`${schedules.startTime} < ${endDate}`
+    ))
+    .orderBy(schedules.startTime);
+
+    return results.map(r => ({
+      ...r.schedule,
+      user: r.user,
+      skillRole: r.skillRole,
+    }));
+  }
+
+  async getSchedule(id: string): Promise<Schedule | undefined> {
+    const [schedule] = await db.select().from(schedules).where(eq(schedules.id, id));
+    return schedule || undefined;
+  }
+
+  async updateSchedule(id: string, schedule: Partial<InsertSchedule>): Promise<Schedule | undefined> {
+    const [updated] = await db.update(schedules).set(schedule).where(eq(schedules.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async deleteSchedule(id: string): Promise<boolean> {
+    await db.delete(schedules).where(eq(schedules.id, id));
+    return true;
+  }
+
+  async publishSchedules(scheduleIds: string[]): Promise<void> {
+    if (scheduleIds.length === 0) return;
+    await db.update(schedules)
+      .set({ isPublished: true })
+      .where(inArray(schedules.id, scheduleIds));
+  }
+
+  async countUnpublishedSchedules(locationId: string, startDate: Date, endDate: Date): Promise<number> {
+    const result = await db.select({ count: sql<number>`count(*)` })
+      .from(schedules)
+      .where(and(
+        eq(schedules.locationId, locationId),
+        eq(schedules.isPublished, false),
+        sql`${schedules.startTime} >= ${startDate}`,
+        sql`${schedules.startTime} < ${endDate}`
+      ));
+    return Number(result[0]?.count ?? 0);
   }
 
   // Integration operations

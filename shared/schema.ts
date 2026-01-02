@@ -79,11 +79,13 @@ export const timeEntries = pgTable("time_entries", {
 export const schedules = pgTable("schedules", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // null = unassigned/open shift
   startTime: timestamp("start_time").notNull(),
   endTime: timestamp("end_time").notNull(),
   locationId: varchar("location_id").references(() => locations.id),
+  skillRoleId: varchar("skill_role_id").references(() => skillRoles.id, { onDelete: "set null" }),
   notes: text("notes"),
+  isPublished: boolean("is_published").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -260,6 +262,10 @@ export const schedulesRelations = relations(schedules, ({ one }) => ({
   location: one(locations, {
     fields: [schedules.locationId],
     references: [locations.id],
+  }),
+  skillRole: one(skillRoles, {
+    fields: [schedules.skillRoleId],
+    references: [skillRoles.id],
   }),
 }));
 

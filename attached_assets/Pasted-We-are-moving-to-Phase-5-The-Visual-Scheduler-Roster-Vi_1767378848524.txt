@@ -1,0 +1,43 @@
+We are moving to **Phase 5: The Visual Scheduler (Roster View)**.
+
+**Goal:** Build a "Resource-First" weekly calendar where Managers can view and manage shifts.
+**Tech Stack:** React, Tailwind CSS, `date-fns` (for date math), `@dnd-kit/core` (for drag-and-drop).
+
+**1. UI Layout: The Roster Grid**
+Create a new page `/scheduler` with a custom Grid Component:
+* **Top Bar:**
+    * Location Selector (Dropdown) -> *Required first step.*
+    * Date Navigation (< Previous Week | Next Week >).
+    * "Publish" Button (counts unpublished drafts).
+* **Left Column (Resources):**
+    * List all Employees assigned to the selected Location.
+    * Group them by `Department`.
+    * Show "Hours Scheduled / Max Hours" (e.g., "38/40") next to their name.
+* **Main Grid (The Days):**
+    * Columns: Mon, Tue, Wed, Thu, Fri, Sat, Sun.
+    * Rows: Aligned with the Employees on the left.
+* **Top Row (Open Shifts):**
+    * A special row at the very top for "Unassigned Shifts".
+
+**2. Visualizing Availability & Opening Hours (Critical UX):**
+* Fetch `Location.operating_hours` and `User.availability`.
+* **Logic:**
+    * If a user is `unavailable` on Monday, render the cell with a diagonal striped gray background.
+    * If the Location is `closed` on Sunday, render the entire column gray.
+    * If a User has a `TimeOffRequest` approved for a date, label the cell "On Leave" (Purple).
+
+**3. Interaction Logic (CRUD):**
+* **Create:** Clicking an empty white cell opens a "New Shift" modal (Start Time, End Time, Role).
+* **Edit:** Clicking an existing shift card opens the "Edit Shift" modal.
+* **Draft Mode:**
+    * New/Edited shifts should visually appear "Striped" or "Faded" (Local State).
+    * They are saved to DB with `is_published: false`.
+* **Validation:**
+    * If a shift is created during "Unavailable" times, show a Warning Toast but allow it (Manager override).
+
+**4. The "Shift Card" Component:**
+* Display: Start Time - End Time.
+* Display: Role/Skill Name (e.g., "Cook").
+* Color: Use the `Department` or `Skill` color code.
+
+Please build this Grid View, focusing on the visual rendering of the cells based on the Availability data structure we built previously.
