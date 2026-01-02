@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { MapContainer, TileLayer, Marker, Circle, useMapEvents } from "react-leaflet";
-import { LatLng, Icon } from "leaflet";
-import { MapPin, Plus, Trash2, ArrowLeft, Save } from "lucide-react";
+import { MapContainer, TileLayer, Marker, Circle, useMapEvents, useMap } from "react-leaflet";
+import { LatLng, Icon, Map as LeafletMap } from "leaflet";
+import { MapPin, Plus, Trash2, ArrowLeft, Save, Search, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -48,16 +48,140 @@ function MapClickHandler({ onLocationSelect }: { onLocationSelect: (lat: number,
   return null;
 }
 
+function MapCenterController({ center }: { center: [number, number] }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center, map.getZoom());
+  }, [center, map]);
+  return null;
+}
+
+interface SearchResult {
+  lat: string;
+  lon: string;
+  display_name: string;
+}
+
+function AddressSearchBox({ 
+  onSelect, 
+  placeholder = "Search address..." 
+}: { 
+  onSelect: (lat: number, lng: number, address: string) => void;
+  placeholder?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const searchAddress = async (searchQuery: string) => {
+    if (searchQuery.length < 3) {
+      setResults([]);
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=5`,
+        { headers: { "Accept-Language": "en" } }
+      );
+      const data = await response.json();
+      setResults(data);
+      setShowResults(true);
+    } catch (error) {
+      console.error("Address search failed:", error);
+      setResults([]);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleInputChange = (value: string) => {
+    setQuery(value);
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+    searchTimeoutRef.current = setTimeout(() => {
+      searchAddress(value);
+    }, 500);
+  };
+
+  const handleSelect = (result: SearchResult) => {
+    onSelect(parseFloat(result.lat), parseFloat(result.lon), result.display_name);
+    setQuery(result.display_name.split(",")[0]);
+    setShowResults(false);
+  };
+
+  return (
+    <div className="relative">
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          type="text"
+          value={query}
+          onChange={(e) => handleInputChange(e.target.value)}
+          onFocus={() => results.length > 0 && setShowResults(true)}
+          onBlur={() => setTimeout(() => setShowResults(false), 200)}
+          placeholder={placeholder}
+          className="pl-10 pr-10"
+          data-testid="input-address-search"
+        />
+        {isSearching && (
+          <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+        )}
+      </div>
+      {showResults && results.length > 0 && (
+        <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-lg max-h-48 overflow-y-auto">
+          {results.map((result, index) => (
+            <button
+              key={index}
+              type="button"
+              className="w-full px-3 py-2 text-left text-sm hover-elevate cursor-pointer"
+              onClick={() => handleSelect(result)}
+              data-testid={`search-result-${index}`}
+            >
+              <p className="truncate">{result.display_name}</p>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function LocationsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedPosition, setSelectedPosition] = useState<{ lat: number; lng: number } | null>(null);
-  const [mapCenter] = useState<[number, number]>([40.7128, -74.006]);
+  const [mapCenter, setMapCenter] = useState<[number, number]>([40.7128, -74.006]);
+  const [dialogMapCenter, setDialogMapCenter] = useState<[number, number]>([40.7128, -74.006]);
 
   const { data: locations, isLoading } = useQuery<Location[]>({
     queryKey: ["/api/locations"],
   });
+
+  useEffect(() => {
+    if (locations && locations.length > 0) {
+      const avgLat = locations.reduce((sum, loc) => sum + loc.latitude, 0) / locations.length;
+      const avgLng = locations.reduce((sum, loc) => sum + loc.longitude, 0) / locations.length;
+      setMapCenter([avgLat, avgLng]);
+      setDialogMapCenter([avgLat, avgLng]);
+    } else {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const newCenter: [number, number] = [position.coords.latitude, position.coords.longitude];
+            setMapCenter(newCenter);
+            setDialogMapCenter(newCenter);
+          },
+          () => {}
+        );
+      }
+    }
+  }, [locations]);
 
   const createLocationMutation = useMutation({
     mutationFn: async (data: CreateLocationForm) => {
@@ -121,6 +245,12 @@ export default function LocationsPage() {
     setSelectedPosition({ lat, lng });
   };
 
+  const handleAddressSelect = (lat: number, lng: number, address: string) => {
+    setSelectedPosition({ lat, lng });
+    setDialogMapCenter([lat, lng]);
+    form.setValue("address", address.split(",").slice(0, 3).join(","));
+  };
+
   const handleCloseDialog = () => {
     setIsDialogOpen(false);
     setSelectedPosition(null);
@@ -170,11 +300,18 @@ export default function LocationsPage() {
                   <DialogHeader>
                     <DialogTitle>Add Work Location</DialogTitle>
                     <DialogDescription>
-                      Click on the map to set the location coordinates
+                      Search for an address or click on the map to set the location
                     </DialogDescription>
                   </DialogHeader>
                   <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                      <div>
+                        <label className="text-sm font-medium mb-2 block">Search Address</label>
+                        <AddressSearchBox 
+                          onSelect={handleAddressSelect}
+                          placeholder="Search for an address..."
+                        />
+                      </div>
                       <FormField
                         control={form.control}
                         name="name"
@@ -193,7 +330,7 @@ export default function LocationsPage() {
                         name="address"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Address (optional)</FormLabel>
+                            <FormLabel>Address</FormLabel>
                             <FormControl>
                               <Input placeholder="123 Main St, City, State" {...field} data-testid="input-location-address" />
                             </FormControl>
@@ -223,14 +360,15 @@ export default function LocationsPage() {
                       />
                       <div className="h-64 rounded-md overflow-hidden border">
                         <MapContainer
-                          center={mapCenter}
-                          zoom={13}
+                          center={dialogMapCenter}
+                          zoom={15}
                           style={{ height: "100%", width: "100%" }}
                         >
                           <TileLayer
                             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                           />
+                          <MapCenterController center={dialogMapCenter} />
                           <MapClickHandler onLocationSelect={handleLocationSelect} />
                           {selectedPosition && (
                             <>
@@ -335,13 +473,14 @@ export default function LocationsPage() {
               <div className="h-96 rounded-md overflow-hidden border">
                 <MapContainer
                   center={mapCenter}
-                  zoom={12}
+                  zoom={13}
                   style={{ height: "100%", width: "100%" }}
                 >
                   <TileLayer
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
+                  <MapCenterController center={mapCenter} />
                   {locations?.map((location) => (
                     <div key={location.id}>
                       <Marker
