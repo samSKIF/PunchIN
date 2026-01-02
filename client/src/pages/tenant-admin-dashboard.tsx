@@ -319,6 +319,143 @@ export default function TenantAdminDashboard() {
         <div className="space-y-6">
           <div>
             <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
+              <UserCog className="h-4 w-4" />
+              Role & Assignment
+            </h3>
+            <div className="space-y-4">
+              <FormField
+                control={formInstance.control}
+                name="role"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>System Role</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid={isEdit ? "select-edit-role" : "select-employee-role"}>
+                          <SelectValue placeholder="Select a role" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="employee">
+                          <div className="flex items-center gap-2">
+                            <Users className="h-4 w-4" />
+                            <span>Employee</span>
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="manager">
+                          <div className="flex items-center gap-2">
+                            <UserCog className="h-4 w-4" />
+                            <span>Manager</span>
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Managers can view and manage employees
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {isManager && (
+                <FormField
+                  control={formInstance.control}
+                  name="managerViewScope"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Manager View Scope</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
+                        <FormControl>
+                          <SelectTrigger data-testid={isEdit ? "select-edit-view-scope" : "select-view-scope"}>
+                            <SelectValue placeholder="Select view scope" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
+                          <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        Controls which employees this manager can view
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              <FormField
+                control={formInstance.control}
+                name="departmentId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Department</FormLabel>
+                    <Select 
+                      onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
+                      value={field.value || "none"}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid={isEdit ? "select-edit-department" : "select-department"}>
+                          <SelectValue placeholder="Select department" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="none">No Department</SelectItem>
+                        {departments?.map((dept) => (
+                          <SelectItem key={dept.id} value={dept.id}>
+                            {dept.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={formInstance.control}
+                name="jobTitle"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Job Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., Software Engineer" {...field} data-testid={isEdit ? "input-edit-job-title" : "input-job-title"} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={formInstance.control}
+                name="hiringDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Hiring Date</FormLabel>
+                    <FormControl>
+                      <div className="relative">
+                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input 
+                          type="date" 
+                          className="pl-10"
+                          {...field} 
+                          data-testid={isEdit ? "input-edit-hiring-date" : "input-hiring-date"} 
+                        />
+                      </div>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          </div>
+
+          <Separator />
+
+          <div>
+            <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
               <Users className="h-4 w-4" />
               Personal Details
             </h3>
@@ -493,143 +630,6 @@ export default function TenantAdminDashboard() {
                             </span>
                           </Button>
                         </label>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-          </div>
-
-          <Separator />
-
-          <div>
-            <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
-              <UserCog className="h-4 w-4" />
-              Work & Role
-            </h3>
-            <div className="space-y-4">
-              <FormField
-                control={formInstance.control}
-                name="role"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>System Role</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid={isEdit ? "select-edit-role" : "select-employee-role"}>
-                          <SelectValue placeholder="Select a role" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="employee">
-                          <div className="flex items-center gap-2">
-                            <Users className="h-4 w-4" />
-                            <span>Employee</span>
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="manager">
-                          <div className="flex items-center gap-2">
-                            <UserCog className="h-4 w-4" />
-                            <span>Manager</span>
-                          </div>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormDescription>
-                      Managers can view and manage employees
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {isManager && (
-                <FormField
-                  control={formInstance.control}
-                  name="managerViewScope"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Manager View Scope</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
-                        <FormControl>
-                          <SelectTrigger data-testid={isEdit ? "select-edit-view-scope" : "select-view-scope"}>
-                            <SelectValue placeholder="Select view scope" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
-                          <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>
-                        Controls which employees this manager can view
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-
-              <FormField
-                control={formInstance.control}
-                name="departmentId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Department</FormLabel>
-                    <Select 
-                      onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
-                      value={field.value || "none"}
-                    >
-                      <FormControl>
-                        <SelectTrigger data-testid={isEdit ? "select-edit-department" : "select-department"}>
-                          <SelectValue placeholder="Select department" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="none">No Department</SelectItem>
-                        {departments?.map((dept) => (
-                          <SelectItem key={dept.id} value={dept.id}>
-                            {dept.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={formInstance.control}
-                name="jobTitle"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Job Title</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., Software Engineer" {...field} data-testid={isEdit ? "input-edit-job-title" : "input-job-title"} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={formInstance.control}
-                name="hiringDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Hiring Date</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input 
-                          type="date" 
-                          className="pl-10"
-                          {...field} 
-                          data-testid={isEdit ? "input-edit-hiring-date" : "input-hiring-date"} 
-                        />
                       </div>
                     </FormControl>
                     <FormMessage />
