@@ -1,0 +1,39 @@
+Act as a Senior Software Architect. We are building a B2B SaaS Time Tracking & HR platform called "WorkPunch SaaS". 
+
+**Goal:** Create the core infrastructure, database schema, and authentication flows. The code must be production-grade, modular, and ready for a future developer team to maintain.
+
+**Tech Stack Requirements:**
+- Frontend: React (Vite) + Tailwind CSS + Shadcn UI (for components).
+- Backend: Node.js (Express) OR Python (FastAPI). Choose the most robust option for Replit.
+- Database: PostgreSQL (with clear relational schema).
+- ORM: Prisma or SQLAlchemy (for type safety and maintainability).
+
+**Core Architecture (Critical):**
+1. **Multi-Tenancy:** Every data model (except the `Tenant` table itself) MUST include a `tenant_id`. Data isolation is paramount.
+2. **Roles:** Implementation of Role-Based Access Control (RBAC). Three distinct levels:
+   - `SuperAdmin` (SaaS Owner - manages tenants).
+   - `TenantAdmin` (Company Owner/HR - manages employees/schedules).
+   - `Employee` (End user - punches in/out).
+3. **Authentication (Custom Flow):** - Employees are NOT required to have emails.
+   - Auth must support: Username/Password AND/OR PIN Code login.
+   - Tenant Admins create Employees and assign their initial credentials.
+
+**Database Schema Definition (Implement this structure):**
+- **Tenants:** (id, name, subscription_status, created_at)
+- **Users:** (id, tenant_id, full_name, email (optional), phone (optional), password_hash, pin_hash, role, is_active)
+- **TimeEntries:** (id, tenant_id, user_id, clock_in_time, clock_out_time, break_start, break_end, status, created_at)
+- **Schedules:** (id, tenant_id, user_id, start_time, end_time, location_id, notes)
+- **Integrations:** (id, tenant_id, provider_name, api_key, config_json) -> *For future HR tools integration*
+
+**UI Requirements (MVP):**
+1. **Landing Page:** Simple login screen with options for "Admin Login" (Email/Pass) and "Kiosk/Employee Login" (Username/PIN).
+2. **Super Admin Dashboard:** List of Tenants (Companies) with a button to "Create New Tenant".
+3. **Tenant Admin Dashboard:** View list of Employees, Button to "Add Employee" (Name + PIN generation).
+4. **Employee View (Mobile First):** A clean, large-button interface optimized for mobile showing "Punch In" / "Punch Out".
+
+**Development Guidelines:**
+- Use clean, modular code. Separate routes, controllers, and services.
+- Ensure the app is mobile-responsive (PWA ready).
+- Add comments explaining complex logic for future developers.
+
+Please generate the file structure, install dependencies, set up the database schema, and build the server/client entry points.
