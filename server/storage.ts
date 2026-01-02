@@ -1,5 +1,5 @@
 import { 
-  tenants, users, timeEntries, schedules, integrations, locations, departments, skillRoles, userSkillRoles,
+  tenants, users, timeEntries, schedules, integrations, locations, skillRoles, userSkillRoles,
   locationOperatingHours, employeeAvailability, webauthnCredentials,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
@@ -7,7 +7,6 @@ import {
   type Schedule, type InsertSchedule,
   type Integration, type InsertIntegration,
   type Location, type InsertLocation,
-  type Department, type InsertDepartment,
   type SkillRole, type InsertSkillRole,
   type UserSkillRole, type InsertUserSkillRole,
   type LocationOperatingHours, type InsertLocationOperatingHours,
@@ -26,20 +25,12 @@ export interface IStorage {
   createTenant(tenant: InsertTenant): Promise<Tenant>;
   updateTenant(id: string, tenant: Partial<InsertTenant>): Promise<Tenant | undefined>;
 
-  // Department operations
-  getDepartmentsByTenant(tenantId: string): Promise<Department[]>;
-  getDepartment(id: string): Promise<Department | undefined>;
-  createDepartment(department: InsertDepartment): Promise<Department>;
-  updateDepartment(id: string, department: Partial<InsertDepartment>): Promise<Department | undefined>;
-  deleteDepartment(id: string): Promise<boolean>;
-
   // User operations
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   getUserByTenantAndUsername(tenantId: string, username: string): Promise<User | undefined>;
   getUsersByTenant(tenantId: string): Promise<User[]>;
-  getUsersByDepartment(departmentId: string): Promise<User[]>;
   getManagersAndEmployeesByTenant(tenantId: string): Promise<User[]>;
   getTenantAdmin(tenantId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
@@ -139,33 +130,6 @@ export class DatabaseStorage implements IStorage {
     return updated || undefined;
   }
 
-  // Department operations
-  async getDepartmentsByTenant(tenantId: string): Promise<Department[]> {
-    return db.select().from(departments)
-      .where(eq(departments.tenantId, tenantId))
-      .orderBy(desc(departments.createdAt));
-  }
-
-  async getDepartment(id: string): Promise<Department | undefined> {
-    const [department] = await db.select().from(departments).where(eq(departments.id, id));
-    return department || undefined;
-  }
-
-  async createDepartment(department: InsertDepartment): Promise<Department> {
-    const [created] = await db.insert(departments).values(department).returning();
-    return created;
-  }
-
-  async updateDepartment(id: string, department: Partial<InsertDepartment>): Promise<Department | undefined> {
-    const [updated] = await db.update(departments).set(department).where(eq(departments.id, id)).returning();
-    return updated || undefined;
-  }
-
-  async deleteDepartment(id: string): Promise<boolean> {
-    await db.delete(departments).where(eq(departments.id, id));
-    return true;
-  }
-
   // User operations
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
@@ -196,12 +160,6 @@ export class DatabaseStorage implements IStorage {
         or(eq(users.role, "employee"), eq(users.role, "manager"))
       )
     ).orderBy(desc(users.createdAt));
-  }
-
-  async getUsersByDepartment(departmentId: string): Promise<User[]> {
-    return db.select().from(users)
-      .where(eq(users.departmentId, departmentId))
-      .orderBy(desc(users.createdAt));
   }
 
   async getManagersAndEmployeesByTenant(tenantId: string): Promise<User[]> {

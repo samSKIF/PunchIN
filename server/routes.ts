@@ -760,122 +760,6 @@ export async function registerRoutes(
     }
   });
 
-  // ==================== DEPARTMENT ROUTES (Tenant Admin + Manager View) ====================
-
-  // Get departments for current tenant (managers can view, admins can edit)
-  app.get("/api/departments", requireRole("tenant_admin", "manager"), async (req, res) => {
-    try {
-      if (!req.session.tenantId) {
-        return res.status(400).json({ error: "No tenant associated" });
-      }
-      const departments = await storage.getDepartmentsByTenant(req.session.tenantId);
-      
-      // Include manager info for each department
-      const departmentsWithManagers = await Promise.all(
-        departments.map(async (dept) => {
-          let manager = null;
-          if (dept.managerId) {
-            const mgr = await storage.getUser(dept.managerId);
-            if (mgr) {
-              manager = getSafeUser(mgr);
-            }
-          }
-          return { ...dept, manager };
-        })
-      );
-      
-      res.json(departmentsWithManagers);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch departments" });
-    }
-  });
-
-  // Create department
-  app.post("/api/departments", requireRole("tenant_admin"), async (req, res) => {
-    try {
-      if (!req.session.tenantId) {
-        return res.status(400).json({ error: "No tenant associated" });
-      }
-
-      const { name, managerId } = req.body;
-      
-      if (!name) {
-        return res.status(400).json({ error: "Department name is required" });
-      }
-
-      const department = await storage.createDepartment({
-        tenantId: req.session.tenantId,
-        name,
-        managerId: managerId || null,
-      });
-
-      // If manager assigned, update their role
-      if (managerId) {
-        await storage.updateUser(managerId, { role: "manager", canManageSchedules: true });
-      }
-
-      res.status(201).json(department);
-    } catch (error) {
-      console.error("Create department error:", error);
-      res.status(500).json({ error: "Failed to create department" });
-    }
-  });
-
-  // Update department
-  app.patch("/api/departments/:id", requireRole("tenant_admin"), async (req, res) => {
-    try {
-      const existing = await storage.getDepartment(req.params.id);
-      if (!existing || existing.tenantId !== req.session.tenantId) {
-        return res.status(404).json({ error: "Department not found" });
-      }
-
-      const { name, managerId } = req.body;
-      const updates: any = {};
-      if (name !== undefined) updates.name = name;
-      if (managerId !== undefined) {
-        updates.managerId = managerId;
-        
-        // Update manager's role if assigned
-        if (managerId) {
-          await storage.updateUser(managerId, { role: "manager", canManageSchedules: true });
-        }
-        
-        // Demote old manager if different
-        if (existing.managerId && existing.managerId !== managerId) {
-          const oldManager = await storage.getUser(existing.managerId);
-          if (oldManager && oldManager.role === "manager") {
-            // Check if they manage any other departments
-            const otherDepts = await storage.getDepartmentsByTenant(existing.tenantId);
-            const stillManages = otherDepts.some(d => d.id !== existing.id && d.managerId === existing.managerId);
-            if (!stillManages) {
-              await storage.updateUser(existing.managerId, { role: "employee", canManageSchedules: false });
-            }
-          }
-        }
-      }
-
-      const department = await storage.updateDepartment(req.params.id, updates);
-      res.json(department);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to update department" });
-    }
-  });
-
-  // Delete department
-  app.delete("/api/departments/:id", requireRole("tenant_admin"), async (req, res) => {
-    try {
-      const existing = await storage.getDepartment(req.params.id);
-      if (!existing || existing.tenantId !== req.session.tenantId) {
-        return res.status(404).json({ error: "Department not found" });
-      }
-
-      await storage.deleteDepartment(req.params.id);
-      res.json({ success: true });
-    } catch (error) {
-      res.status(500).json({ error: "Failed to delete department" });
-    }
-  });
-
   // ==================== SKILL ROLES ROUTES (Tenant Admin) ====================
 
   // Get all skill roles for tenant
@@ -1271,16 +1155,6 @@ export async function registerRoutes(
         return res.status(403).json({ error: "You can only view your own availability" });
       }
       
-      // Team Manager permission check
-      if (req.session.role === "manager") {
-        const currentUser = await storage.getUser(req.session.userId!);
-        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES" && req.session.userId !== req.params.id) {
-          if (employee.departmentId !== currentUser?.departmentId) {
-            return res.status(403).json({ error: "You can only view availability for employees in your department" });
-          }
-        }
-      }
-      
       const availability = await storage.getEmployeeAvailability(req.params.id);
       res.json(availability);
     } catch (error) {
@@ -1308,16 +1182,6 @@ export async function registerRoutes(
       
       if (!canEdit) {
         return res.status(403).json({ error: "You don't have permission to edit availability" });
-      }
-      
-      // Additional check: managers can only edit employees in their department (unless ALL_EMPLOYEES scope)
-      if (req.session.role === "manager" && req.session.userId !== req.params.id) {
-        const currentUser = await storage.getUser(req.session.userId!);
-        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES") {
-          if (employee.departmentId !== currentUser?.departmentId) {
-            return res.status(403).json({ error: "You can only edit availability for employees in your department" });
-          }
-        }
       }
       
       const { availability } = req.body;
@@ -1489,60 +1353,21 @@ export async function registerRoutes(
 
   // ==================== EMPLOYEE ROUTES (Tenant Admin & Manager) ====================
 
-  // Get employees for current tenant with team manager logic
+  // Get employees for current tenant
   app.get("/api/employees", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
       }
 
-      let employees: Awaited<ReturnType<typeof storage.getUsersByTenant>> = [];
-      const departmentFilter = req.query.departmentId as string | undefined;
-      
-      // Team Manager Logic
-      if (req.session.role === "manager") {
-        const currentUser = await storage.getUser(req.session.userId!);
-        
-        // Check manager_view_scope
-        if (currentUser?.managerViewScope === "ALL_EMPLOYEES") {
-          // Manager can see all employees
-          employees = await storage.getUsersByTenant(req.session.tenantId);
-        } else {
-          // Default: OWN_TEAM - only employees in same department
-          if (currentUser?.departmentId) {
-            employees = await storage.getUsersByDepartment(currentUser.departmentId);
-          } else {
-            employees = [];
-          }
-        }
-      } else {
-        // Tenant Admin can see all employees
-        employees = await storage.getUsersByTenant(req.session.tenantId);
-      }
-      
-      // Apply department filter if provided (for tenant admins or managers with ALL_EMPLOYEES scope)
-      if (departmentFilter) {
-        employees = employees.filter(emp => emp.departmentId === departmentFilter);
-      }
-      
-      // Include department info
-      const employeesWithDept = await Promise.all(
-        employees.map(async (emp) => {
-          let department = null;
-          if (emp.departmentId) {
-            department = await storage.getDepartment(emp.departmentId);
-          }
-          return { ...getSafeUser(emp), department };
-        })
-      );
-      
-      res.json(employeesWithDept);
+      const employees = await storage.getUsersByTenant(req.session.tenantId);
+      res.json(employees.map(emp => getSafeUser(emp)));
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch employees" });
     }
   });
 
-  // Get single employee with team manager permission check
+  // Get single employee
   app.get("/api/employees/:id", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
       const employee = await storage.getUser(req.params.id);
@@ -1550,24 +1375,7 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Employee not found" });
       }
       
-      // Team Manager permission check
-      if (req.session.role === "manager") {
-        const currentUser = await storage.getUser(req.session.userId!);
-        
-        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES") {
-          // OWN_TEAM scope: can only view employees in same department
-          if (employee.departmentId !== currentUser?.departmentId) {
-            return res.status(403).json({ error: "You can only view employees in your department" });
-          }
-        }
-      }
-      
-      let department = null;
-      if (employee.departmentId) {
-        department = await storage.getDepartment(employee.departmentId);
-      }
-      
-      res.json({ ...getSafeUser(employee), department });
+      res.json(getSafeUser(employee));
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch employee" });
     }
@@ -1582,7 +1390,7 @@ export async function registerRoutes(
 
       const { 
         fullName, username, email, phone, 
-        jobTitle, departmentId, hourlyRate, maxWeeklyHours, 
+        jobTitle, hourlyRate, maxWeeklyHours, 
         overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
         password, role: requestedRole,
         hiringDate, profilePictureUrl, 
@@ -1638,7 +1446,6 @@ export async function registerRoutes(
         role,
         isActive: true,
         jobTitle: jobTitle || null,
-        departmentId: departmentId || null,
         hourlyRate: hourlyRate ? parseFloat(hourlyRate) : null,
         maxWeeklyHours: maxWeeklyHours ? parseFloat(maxWeeklyHours) : 40.0,
         overtimeAllowed: overtimeAllowed || false,
@@ -1678,7 +1485,7 @@ export async function registerRoutes(
 
       const { 
         fullName, username, email, phone,
-        jobTitle, departmentId, hourlyRate, maxWeeklyHours,
+        jobTitle, hourlyRate, maxWeeklyHours,
         overtimeAllowed, canEditOwnTimesheets, canManageSchedules,
         isActive, password, regeneratePin, role: requestedRole,
         hiringDate, profilePictureUrl,
@@ -1720,7 +1527,6 @@ export async function registerRoutes(
       
       // Work role fields
       if (jobTitle !== undefined) updates.jobTitle = jobTitle || null;
-      if (departmentId !== undefined) updates.departmentId = departmentId || null;
       if (hourlyRate !== undefined) updates.hourlyRate = hourlyRate ? parseFloat(hourlyRate) : null;
       if (maxWeeklyHours !== undefined) updates.maxWeeklyHours = maxWeeklyHours ? parseFloat(maxWeeklyHours) : 40.0;
       if (overtimeAllowed !== undefined) updates.overtimeAllowed = overtimeAllowed;
@@ -1821,17 +1627,6 @@ export async function registerRoutes(
       const employee = await storage.getUser(req.params.id);
       if (!employee || employee.tenantId !== req.session.tenantId) {
         return res.status(404).json({ error: "Employee not found" });
-      }
-      
-      // Team Manager permission check
-      if (req.session.role === "manager") {
-        const currentUser = await storage.getUser(req.session.userId!);
-        
-        if (currentUser?.managerViewScope !== "ALL_EMPLOYEES") {
-          if (employee.departmentId !== currentUser?.departmentId) {
-            return res.status(403).json({ error: "You can only view employees in your department" });
-          }
-        }
       }
       
       const limit = parseInt(req.query.limit as string) || 50;

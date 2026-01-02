@@ -22,15 +22,6 @@ export const tenants = pgTable("tenants", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// Departments table - teams within a tenant
-export const departments = pgTable("departments", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  managerId: varchar("manager_id"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
-
 // Users table - includes tenant_id for multi-tenancy, supports both password and PIN auth
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -44,7 +35,6 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").notNull().default("employee"),
   isActive: boolean("is_active").notNull().default(true),
   jobTitle: text("job_title"),
-  departmentId: varchar("department_id").references(() => departments.id, { onDelete: "set null" }),
   hourlyRate: doublePrecision("hourly_rate"),
   maxWeeklyHours: doublePrecision("max_weekly_hours").default(40.0),
   overtimeAllowed: boolean("overtime_allowed").notNull().default(false),
@@ -172,20 +162,7 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   schedules: many(schedules),
   integrations: many(integrations),
   locations: many(locations),
-  departments: many(departments),
   skillRoles: many(skillRoles),
-}));
-
-export const departmentsRelations = relations(departments, ({ one, many }) => ({
-  tenant: one(tenants, {
-    fields: [departments.tenantId],
-    references: [tenants.id],
-  }),
-  manager: one(users, {
-    fields: [departments.managerId],
-    references: [users.id],
-  }),
-  employees: many(users),
 }));
 
 export const locationsRelations = relations(locations, ({ one, many }) => ({
@@ -216,10 +193,6 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   tenant: one(tenants, {
     fields: [users.tenantId],
     references: [tenants.id],
-  }),
-  department: one(departments, {
-    fields: [users.departmentId],
-    references: [departments.id],
   }),
   timeEntries: many(timeEntries),
   schedules: many(schedules),
@@ -301,11 +274,6 @@ export const insertTenantSchema = createInsertSchema(tenants).omit({
   createdAt: true,
 });
 
-export const insertDepartmentSchema = createInsertSchema(departments).omit({
-  id: true,
-  createdAt: true,
-});
-
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -359,9 +327,6 @@ export const insertWebauthnCredentialSchema = createInsertSchema(webauthnCredent
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
-
-export type Department = typeof departments.$inferSelect;
-export type InsertDepartment = z.infer<typeof insertDepartmentSchema>;
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
