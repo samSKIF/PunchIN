@@ -117,7 +117,7 @@ export default function ReportsPage() {
   }, [reportData]);
 
   const renderSidebar = () => (
-    <div className="w-64 border-r bg-muted/30 p-4 space-y-1 shrink-0">
+    <div className="w-72 border-r bg-muted/30 p-4 space-y-1 shrink-0">
       <h3 className="font-semibold text-sm text-muted-foreground mb-3 px-2">REPORTS</h3>
       {reportTypes.map((report) => {
         const Icon = report.icon;
