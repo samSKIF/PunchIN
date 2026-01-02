@@ -236,3 +236,7 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Visual feedback: green highlight for available cells, red for unavailable during drag
   - Collapsible skill role sections in sidebar with employee counts
   - API endpoint: GET /api/scheduler/employees-with-skills returns employees with their skill role IDs
+- Default Employee Availability:
+  - New employees automatically get 24-hour availability (00:00 - 23:59) for all 7 days of the week
+  - Availability is only changed when manually updated by an admin
+  - This ensures all employees are schedulable immediately after creation

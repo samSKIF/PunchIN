@@ -1484,6 +1484,17 @@ export async function registerRoutes(
         managerViewScope: role === "manager" ? (managerViewScope || "OWN_TEAM") : null,
       });
 
+      // Create default 24-hour availability for all 7 days
+      const daysOfWeek = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+      const defaultAvailability = daysOfWeek.map(day => ({
+        userId: employee.id,
+        dayOfWeek: day,
+        isAvailable: true,
+        startTime: "00:00",
+        endTime: "23:59",
+      }));
+      await storage.setEmployeeAvailability(employee.id, defaultAvailability);
+
       // Return appropriate credentials based on role
       const response: any = { employee: getSafeUser(employee) };
       if (role === "manager") {
