@@ -588,11 +588,15 @@ export default function EmployeePunchPage() {
                   {mySkillRoles.map((role) => (
                     <Badge
                       key={role.id}
-                      style={{ backgroundColor: role.color || "#6366f1" }}
-                      className="text-white whitespace-nowrap px-3 py-1"
+                      variant="secondary"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1"
                       data-testid={`badge-my-skill-${role.id}`}
                     >
-                      <span className="text-sm font-medium">{role.name}</span>
+                      <span 
+                        className="w-2.5 h-2.5 rounded-full flex-shrink-0" 
+                        style={{ backgroundColor: role.color || "#6366f1" }}
+                      />
+                      <span className="text-sm">{role.name}</span>
                     </Badge>
                   ))}
                 </div>

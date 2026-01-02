@@ -1,7 +1,5 @@
-import { useState, useEffect } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import type { DayOfWeek } from "@shared/schema";
 
@@ -35,6 +33,16 @@ const DAYS_OF_WEEK: DayOfWeek[] = [
 ];
 
 const DAY_LABELS: Record<DayOfWeek, string> = {
+  monday: "Mon",
+  tuesday: "Tue",
+  wednesday: "Wed",
+  thursday: "Thu",
+  friday: "Fri",
+  saturday: "Sat",
+  sunday: "Sun",
+};
+
+const DAY_LABELS_FULL: Record<DayOfWeek, string> = {
   monday: "Monday",
   tuesday: "Tuesday",
   wednesday: "Wednesday",
@@ -61,8 +69,8 @@ export function WeeklyScheduleEditor({
   schedule,
   onChange,
   disabled = false,
-  openLabel = "Open",
-  closedLabel = "Closed",
+  openLabel = "On",
+  closedLabel = "Off",
   startTimeLabel = "Start",
   endTimeLabel = "End",
 }: WeeklyScheduleEditorProps) {
@@ -94,18 +102,47 @@ export function WeeklyScheduleEditor({
     onChange(updated);
   };
 
+  const formatTime = (time: string | null) => {
+    if (!time) return "";
+    const [hours, minutes] = time.split(":");
+    const h = parseInt(hours, 10);
+    const ampm = h >= 12 ? "PM" : "AM";
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${minutes} ${ampm}`;
+  };
+
   const content = (
-    <div className="space-y-3">
-      {normalizedSchedule.map((daySchedule) => (
+    <div className="border rounded-lg overflow-hidden">
+      {normalizedSchedule.map((daySchedule, index) => (
         <div
           key={daySchedule.dayOfWeek}
-          className="flex items-center gap-3 p-3 rounded-md bg-muted/30"
+          className={`${index > 0 ? "border-t" : ""}`}
           data-testid={`schedule-row-${daySchedule.dayOfWeek}`}
         >
-          <div className="w-24 font-medium text-sm">
-            {DAY_LABELS[daySchedule.dayOfWeek]}
-          </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between p-3 bg-background">
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${
+                daySchedule.isOpen 
+                  ? "bg-primary/10 text-primary" 
+                  : "bg-muted text-muted-foreground"
+              }`}>
+                {DAY_LABELS[daySchedule.dayOfWeek]}
+              </div>
+              <div className="flex flex-col">
+                <span className="font-medium text-sm">
+                  {DAY_LABELS_FULL[daySchedule.dayOfWeek]}
+                </span>
+                {daySchedule.isOpen ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatTime(daySchedule.openTime)} - {formatTime(daySchedule.closeTime)}
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground italic">
+                    {closedLabel}
+                  </span>
+                )}
+              </div>
+            </div>
             <Switch
               checked={daySchedule.isOpen}
               onCheckedChange={(checked) =>
@@ -114,56 +151,50 @@ export function WeeklyScheduleEditor({
               disabled={disabled}
               data-testid={`switch-${daySchedule.dayOfWeek}`}
             />
-            <span className="text-sm text-muted-foreground w-14">
-              {daySchedule.isOpen ? openLabel : closedLabel}
-            </span>
           </div>
-          {daySchedule.isOpen && (
-            <div className="flex items-center gap-2 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Label className="text-xs text-muted-foreground">
-                  {startTimeLabel}
-                </Label>
-                <Input
-                  type="time"
-                  value={daySchedule.openTime || "09:00"}
-                  onChange={(e) =>
-                    handleTimeChange(
-                      daySchedule.dayOfWeek,
-                      "openTime",
-                      e.target.value
-                    )
-                  }
-                  disabled={disabled}
-                  className="w-28"
-                  data-testid={`input-start-${daySchedule.dayOfWeek}`}
-                />
+          
+          {daySchedule.isOpen && !disabled && (
+            <div className="px-3 pb-3 pt-1 bg-muted/30">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs text-muted-foreground font-medium">
+                    {startTimeLabel}
+                  </label>
+                  <Input
+                    type="time"
+                    value={daySchedule.openTime || "09:00"}
+                    onChange={(e) =>
+                      handleTimeChange(
+                        daySchedule.dayOfWeek,
+                        "openTime",
+                        e.target.value
+                      )
+                    }
+                    disabled={disabled}
+                    className="h-11 text-base"
+                    data-testid={`input-start-${daySchedule.dayOfWeek}`}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-muted-foreground font-medium">
+                    {endTimeLabel}
+                  </label>
+                  <Input
+                    type="time"
+                    value={daySchedule.closeTime || "17:00"}
+                    onChange={(e) =>
+                      handleTimeChange(
+                        daySchedule.dayOfWeek,
+                        "closeTime",
+                        e.target.value
+                      )
+                    }
+                    disabled={disabled}
+                    className="h-11 text-base"
+                    data-testid={`input-end-${daySchedule.dayOfWeek}`}
+                  />
+                </div>
               </div>
-              <span className="text-muted-foreground">-</span>
-              <div className="flex items-center gap-1.5">
-                <Label className="text-xs text-muted-foreground">
-                  {endTimeLabel}
-                </Label>
-                <Input
-                  type="time"
-                  value={daySchedule.closeTime || "17:00"}
-                  onChange={(e) =>
-                    handleTimeChange(
-                      daySchedule.dayOfWeek,
-                      "closeTime",
-                      e.target.value
-                    )
-                  }
-                  disabled={disabled}
-                  className="w-28"
-                  data-testid={`input-end-${daySchedule.dayOfWeek}`}
-                />
-              </div>
-            </div>
-          )}
-          {!daySchedule.isOpen && (
-            <div className="flex-1 text-sm text-muted-foreground italic">
-              {closedLabel}
             </div>
           )}
         </div>
