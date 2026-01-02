@@ -8,6 +8,7 @@ import {
 } from "./auth";
 import { adminLoginSchema, employeeLoginSchema, superAdminLoginSchema } from "@shared/schema";
 import { z } from "zod";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -26,6 +27,9 @@ export async function registerRoutes(
       },
     })
   );
+
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
 
   // ==================== AUTH ROUTES ====================
 

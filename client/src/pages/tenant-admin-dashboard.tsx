@@ -319,12 +319,49 @@ export default function TenantAdminDashboard() {
   };
 
   const handleFileUpload = async (file: File, fieldName: string, formInstance: typeof form | typeof editForm) => {
-    const url = URL.createObjectURL(file);
-    formInstance.setValue(fieldName as any, url);
-    toast({
-      title: "File selected",
-      description: `${file.name} has been selected. In production, this would upload to cloud storage.`,
-    });
+    try {
+      // Step 1: Request presigned URL from backend
+      const response = await fetch("/api/uploads/request-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: file.name,
+          size: file.size,
+          contentType: file.type || "application/octet-stream",
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+
+      const { uploadURL, objectPath } = await response.json();
+
+      // Step 2: Upload file directly to presigned URL
+      const uploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error("Failed to upload file");
+      }
+
+      // Step 3: Set the persistent object path in the form
+      formInstance.setValue(fieldName as any, objectPath);
+      toast({
+        title: "File uploaded",
+        description: `${file.name} has been uploaded successfully.`,
+      });
+    } catch (error) {
+      console.error("Upload error:", error);
+      toast({
+        title: "Upload failed",
+        description: "Failed to upload file. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   const filteredEmployees = employees?.filter((employee) => {
