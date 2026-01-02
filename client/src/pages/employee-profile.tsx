@@ -937,14 +937,14 @@ export default function EmployeeProfilePage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Department</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || ""}>
+                        <Select onValueChange={(val) => field.onChange(val === "none" ? "" : val)} value={field.value || "none"}>
                           <FormControl>
                             <SelectTrigger data-testid="select-edit-department">
                               <SelectValue placeholder="Select department" />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="">No Department</SelectItem>
+                            <SelectItem value="none">No Department</SelectItem>
                             {departments?.map((dept) => (
                               <SelectItem key={dept.id} value={dept.id}>
                                 {dept.name}
