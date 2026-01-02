@@ -172,16 +172,16 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="admin" className="w-full">
-              <TabsList className="grid w-full grid-cols-3 mb-6">
-                <TabsTrigger value="admin" data-testid="tab-admin-login">
+              <TabsList className="grid w-full grid-cols-3 mb-6 h-12">
+                <TabsTrigger value="admin" className="h-10 touch-manipulation" data-testid="tab-admin-login">
                   <Shield className="h-4 w-4 mr-2" />
                   Admin
                 </TabsTrigger>
-                <TabsTrigger value="employee" data-testid="tab-employee-login">
+                <TabsTrigger value="employee" className="h-10 touch-manipulation" data-testid="tab-employee-login">
                   <Users className="h-4 w-4 mr-2" />
                   Employee
                 </TabsTrigger>
-                <TabsTrigger value="super" data-testid="tab-super-login">
+                <TabsTrigger value="super" className="h-10 touch-manipulation" data-testid="tab-super-login">
                   <Building className="h-4 w-4 mr-2" />
                   Super
                 </TabsTrigger>
