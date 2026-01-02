@@ -335,7 +335,7 @@ export default function TenantAdminDashboard() {
                           <SelectValue placeholder="Select a role" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent position="popper" className="z-[100]">
                         <SelectItem value="employee">
                           <div className="flex items-center gap-2">
                             <Users className="h-4 w-4" />
@@ -371,7 +371,7 @@ export default function TenantAdminDashboard() {
                             <SelectValue placeholder="Select view scope" />
                           </SelectTrigger>
                         </FormControl>
-                        <SelectContent>
+                        <SelectContent position="popper" className="z-[100]">
                           <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
                           <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
                         </SelectContent>
@@ -400,7 +400,7 @@ export default function TenantAdminDashboard() {
                           <SelectValue placeholder="Select department" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent position="popper" className="z-[100]">
                         <SelectItem value="none">No Department</SelectItem>
                         {departments?.map((dept) => (
                           <SelectItem key={dept.id} value={dept.id}>
@@ -577,7 +577,7 @@ export default function TenantAdminDashboard() {
                           <SelectValue placeholder="Select document type" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent position="popper" className="z-[100]">
                         <SelectItem value="PASSPORT">Passport</SelectItem>
                         <SelectItem value="NATIONAL_ID">National ID</SelectItem>
                         <SelectItem value="OTHER">Other</SelectItem>
@@ -806,7 +806,7 @@ export default function TenantAdminDashboard() {
             <SelectTrigger className="w-full md:w-[200px]" data-testid="select-department-filter">
               <SelectValue placeholder="Filter by department" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position="popper">
               <SelectItem value="all">All Departments</SelectItem>
               <SelectItem value="none">No Department</SelectItem>
               {departments?.map((dept) => (
