@@ -256,11 +256,16 @@ export async function registerRoutes(
         return res.status(400).json({ error: "User not found" });
       }
 
+      const { latitude, longitude, locationId } = req.body;
+
       const entry = await storage.createTimeEntry({
         tenantId: user.tenantId,
         userId: user.id,
         status: "clocked_in",
         clockInTime: new Date(),
+        punchInLat: latitude ? parseFloat(latitude) : null,
+        punchInLong: longitude ? parseFloat(longitude) : null,
+        locationId: locationId || null,
       });
 
       res.status(201).json(entry);
@@ -323,6 +328,115 @@ export async function registerRoutes(
       res.json(entry);
     } catch (error) {
       res.status(500).json({ error: "Failed to end break" });
+    }
+  });
+
+  // ==================== LOCATION ROUTES (Tenant Admin) ====================
+
+  // Get all locations for tenant
+  app.get("/api/locations", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const locations = await storage.getLocationsByTenant(req.session.tenantId);
+      res.json(locations);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch locations" });
+    }
+  });
+
+  // Get single location
+  app.get("/api/locations/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const location = await storage.getLocation(req.params.id);
+      if (!location || location.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+      res.json(location);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch location" });
+    }
+  });
+
+  // Create location
+  app.post("/api/locations", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+
+      const { name, address, latitude, longitude, radius } = req.body;
+
+      if (!name || latitude === undefined || longitude === undefined) {
+        return res.status(400).json({ error: "Name, latitude, and longitude are required" });
+      }
+
+      const location = await storage.createLocation({
+        tenantId: req.session.tenantId,
+        name,
+        address: address || null,
+        latitude: parseFloat(latitude),
+        longitude: parseFloat(longitude),
+        radius: radius || 50,
+      });
+
+      res.status(201).json(location);
+    } catch (error) {
+      console.error("Create location error:", error);
+      res.status(500).json({ error: "Failed to create location" });
+    }
+  });
+
+  // Update location
+  app.patch("/api/locations/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getLocation(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      const { name, address, latitude, longitude, radius } = req.body;
+      const updates: any = {};
+      if (name !== undefined) updates.name = name;
+      if (address !== undefined) updates.address = address;
+      if (latitude !== undefined) updates.latitude = parseFloat(latitude);
+      if (longitude !== undefined) updates.longitude = parseFloat(longitude);
+      if (radius !== undefined) updates.radius = radius;
+
+      const location = await storage.updateLocation(req.params.id, updates);
+      res.json(location);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update location" });
+    }
+  });
+
+  // Delete location
+  app.delete("/api/locations/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getLocation(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      await storage.deleteLocation(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete location" });
+    }
+  });
+
+  // Get locations for employee (their scheduled location)
+  app.get("/api/employee/locations", requireRole("employee"), async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || !user.tenantId) {
+        return res.status(400).json({ error: "User not found" });
+      }
+      const locations = await storage.getLocationsByTenant(user.tenantId);
+      res.json(locations);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch locations" });
     }
   });
 
