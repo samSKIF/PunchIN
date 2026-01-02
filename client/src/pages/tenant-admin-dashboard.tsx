@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ActiveBadge } from "@/components/status-badge";
@@ -119,6 +120,7 @@ export default function TenantAdminDashboard() {
   const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
   const [activeTab, setActiveTab] = useState<"dashboard" | "employees">("dashboard");
   const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
+  const [editFormTab, setEditFormTab] = useState<string>("role");
   
   const isAdmin = user?.role === "tenant_admin";
 
@@ -336,6 +338,7 @@ export default function TenantAdminDashboard() {
   const handleEditEmployee = (employee: EmployeeWithDept) => {
     setSelectedEmployee(employee);
     setRegeneratedPin(null);
+    setEditFormTab("role");
     setIsEditDialogOpen(true);
   };
 
@@ -446,362 +449,353 @@ export default function TenantAdminDashboard() {
     const isManager = role === "manager";
 
     return (
-      <div className="h-[60vh] overflow-y-auto pr-4">
-        <div className="space-y-6">
-          <div>
-            <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
-              <UserCog className="h-4 w-4" />
-              Role & Assignment
-            </h3>
-            <div className="space-y-4">
-              <FormField
-                control={formInstance.control}
-                name="role"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>System Role</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid={isEdit ? "select-edit-role" : "select-employee-role"}>
-                          <SelectValue placeholder="Select a role" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="employee">
-                          <div className="flex items-center gap-2">
-                            <Users className="h-4 w-4" />
-                            <span>Employee</span>
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="manager">
-                          <div className="flex items-center gap-2">
-                            <UserCog className="h-4 w-4" />
-                            <span>Manager</span>
-                          </div>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormDescription>
-                      Managers can view and manage employees
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+      <Tabs value={editFormTab} onValueChange={setEditFormTab} className="w-full">
+        <TabsList className="grid w-full grid-cols-3 mb-4">
+          <TabsTrigger value="role" data-testid="tab-role">
+            <UserCog className="h-4 w-4 mr-2" />
+            Role
+          </TabsTrigger>
+          <TabsTrigger value="personal" data-testid="tab-personal">
+            <Users className="h-4 w-4 mr-2" />
+            Personal
+          </TabsTrigger>
+          <TabsTrigger value="documents" data-testid="tab-documents">
+            <FileText className="h-4 w-4 mr-2" />
+            Documents
+          </TabsTrigger>
+        </TabsList>
 
-              {isManager && (
-                <FormField
-                  control={formInstance.control}
-                  name="managerViewScope"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Manager View Scope</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
-                        <FormControl>
-                          <SelectTrigger data-testid={isEdit ? "select-edit-view-scope" : "select-view-scope"}>
-                            <SelectValue placeholder="Select view scope" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
-                          <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>
-                        Controls which employees this manager can view
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-
-              <FormField
-                control={formInstance.control}
-                name="departmentId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Department</FormLabel>
-                    <Select 
-                      onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
-                      value={field.value || "none"}
-                    >
-                      <FormControl>
-                        <SelectTrigger data-testid={isEdit ? "select-edit-department" : "select-department"}>
-                          <SelectValue placeholder="Select department" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="none">No Department</SelectItem>
-                        {departments?.map((dept) => (
-                          <SelectItem key={dept.id} value={dept.id}>
-                            {dept.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={formInstance.control}
-                name="jobTitle"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Job Title</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., Software Engineer" {...field} data-testid={isEdit ? "input-edit-job-title" : "input-job-title"} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={formInstance.control}
-                name="hiringDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Hiring Date</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input 
-                          type="date" 
-                          className="pl-10"
-                          {...field} 
-                          data-testid={isEdit ? "input-edit-hiring-date" : "input-hiring-date"} 
-                        />
+        <TabsContent value="role" className="space-y-4 mt-0">
+          <FormField
+            control={formInstance.control}
+            name="role"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>System Role</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger data-testid={isEdit ? "select-edit-role" : "select-employee-role"}>
+                      <SelectValue placeholder="Select a role" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="employee">
+                      <div className="flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        <span>Employee</span>
                       </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                    </SelectItem>
+                    <SelectItem value="manager">
+                      <div className="flex items-center gap-2">
+                        <UserCog className="h-4 w-4" />
+                        <span>Manager</span>
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormDescription>
+                  Managers can view and manage employees
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-              {isEdit && skillRoles && skillRoles.length > 0 && (
-                <div>
-                  <FormLabel>Skill Roles</FormLabel>
-                  <FormDescription>Assign skills used for scheduling</FormDescription>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {skillRoles.map((role) => {
-                      const isSelected = selectedEmployeeSkillRoles.includes(role.id);
-                      return (
-                        <Badge
-                          key={role.id}
-                          variant={isSelected ? "default" : "outline"}
-                          className="cursor-pointer toggle-elevate"
-                          style={isSelected ? { backgroundColor: role.color || "#6366f1" } : undefined}
-                          onClick={() => {
-                            if (isSelected) {
-                              setSelectedEmployeeSkillRoles(prev => prev.filter(id => id !== role.id));
-                            } else {
-                              setSelectedEmployeeSkillRoles(prev => [...prev, role.id]);
-                            }
-                          }}
-                          data-testid={`badge-skill-role-${role.id}`}
-                        >
-                          <Tag className="h-3 w-3 mr-1" />
-                          {role.name}
-                        </Badge>
-                      );
-                    })}
+          {isManager && (
+            <FormField
+              control={formInstance.control}
+              name="managerViewScope"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Manager View Scope</FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
+                    <FormControl>
+                      <SelectTrigger data-testid={isEdit ? "select-edit-view-scope" : "select-view-scope"}>
+                        <SelectValue placeholder="Select view scope" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
+                      <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    Controls which employees this manager can view
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
+
+          <FormField
+            control={formInstance.control}
+            name="departmentId"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Department</FormLabel>
+                <Select 
+                  onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
+                  value={field.value || "none"}
+                >
+                  <FormControl>
+                    <SelectTrigger data-testid={isEdit ? "select-edit-department" : "select-department"}>
+                      <SelectValue placeholder="Select department" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="none">No Department</SelectItem>
+                    {departments?.map((dept) => (
+                      <SelectItem key={dept.id} value={dept.id}>
+                        {dept.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={formInstance.control}
+            name="jobTitle"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Job Title</FormLabel>
+                <FormControl>
+                  <Input placeholder="e.g., Software Engineer" {...field} data-testid={isEdit ? "input-edit-job-title" : "input-job-title"} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={formInstance.control}
+            name="hiringDate"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Hiring Date</FormLabel>
+                <FormControl>
+                  <div className="relative">
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input 
+                      type="date" 
+                      className="pl-10"
+                      {...field} 
+                      data-testid={isEdit ? "input-edit-hiring-date" : "input-hiring-date"} 
+                    />
                   </div>
-                </div>
-              )}
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          {isEdit && skillRoles && skillRoles.length > 0 && (
+            <div>
+              <FormLabel>Skill Roles</FormLabel>
+              <FormDescription>Assign skills used for scheduling</FormDescription>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {skillRoles.map((role) => {
+                  const isSelected = selectedEmployeeSkillRoles.includes(role.id);
+                  return (
+                    <Badge
+                      key={role.id}
+                      variant={isSelected ? "default" : "outline"}
+                      className="cursor-pointer toggle-elevate"
+                      style={isSelected ? { backgroundColor: role.color || "#6366f1" } : undefined}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedEmployeeSkillRoles(prev => prev.filter(id => id !== role.id));
+                        } else {
+                          setSelectedEmployeeSkillRoles(prev => [...prev, role.id]);
+                        }
+                      }}
+                      data-testid={`badge-skill-role-${role.id}`}
+                    >
+                      <Tag className="h-3 w-3 mr-1" />
+                      {role.name}
+                    </Badge>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
+        </TabsContent>
 
-          <Separator />
-
-          <div>
-            <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
-              <Users className="h-4 w-4" />
-              Personal Details
-            </h3>
-            <div className="space-y-4">
-              <FormField
-                control={formInstance.control}
-                name="fullName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Full Name</FormLabel>
-                    <FormControl>
-                      <Input placeholder="John Smith" {...field} data-testid={isEdit ? "input-edit-fullname" : "input-employee-fullname"} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+        <TabsContent value="personal" className="space-y-4 mt-0">
+          <FormField
+            control={formInstance.control}
+            name="fullName"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Full Name</FormLabel>
+                <FormControl>
+                  <Input placeholder="John Smith" {...field} data-testid={isEdit ? "input-edit-fullname" : "input-employee-fullname"} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={formInstance.control}
+            name="username"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Username</FormLabel>
+                <FormControl>
+                  <Input placeholder="jsmith" {...field} data-testid={isEdit ? "input-edit-username" : "input-employee-username"} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={formInstance.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  Email {isManager ? "(Required)" : "(Optional)"}
+                </FormLabel>
+                <FormControl>
+                  <Input type="email" placeholder="john@example.com" {...field} data-testid={isEdit ? "input-edit-email" : "input-employee-email"} />
+                </FormControl>
+                {isManager && (
+                  <FormDescription>Email is required for manager login</FormDescription>
                 )}
-              />
-              <FormField
-                control={formInstance.control}
-                name="username"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Username</FormLabel>
-                    <FormControl>
-                      <Input placeholder="jsmith" {...field} data-testid={isEdit ? "input-edit-username" : "input-employee-username"} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={formInstance.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      Email {isManager ? "(Required)" : "(Optional)"}
-                    </FormLabel>
-                    <FormControl>
-                      <Input type="email" placeholder="john@example.com" {...field} data-testid={isEdit ? "input-edit-email" : "input-employee-email"} />
-                    </FormControl>
-                    {isManager && (
-                      <FormDescription>Email is required for manager login</FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={formInstance.control}
+            name="phone"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Phone (Optional)</FormLabel>
+                <FormControl>
+                  <Input placeholder="+1 555 123 4567" {...field} data-testid={isEdit ? "input-edit-phone" : "input-employee-phone"} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={formInstance.control}
+            name="profilePictureUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Profile Picture</FormLabel>
+                <FormControl>
+                  <div className="flex items-center gap-3">
+                    {field.value && (
+                      <Avatar className="h-12 w-12">
+                        <AvatarImage src={field.value} />
+                        <AvatarFallback>IMG</AvatarFallback>
+                      </Avatar>
                     )}
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={formInstance.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Phone (Optional)</FormLabel>
-                    <FormControl>
-                      <Input placeholder="+1 555 123 4567" {...field} data-testid={isEdit ? "input-edit-phone" : "input-employee-phone"} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={formInstance.control}
-                name="profilePictureUrl"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Profile Picture</FormLabel>
-                    <FormControl>
-                      <div className="flex items-center gap-3">
-                        {field.value && (
-                          <Avatar className="h-12 w-12">
-                            <AvatarImage src={field.value} />
-                            <AvatarFallback>IMG</AvatarFallback>
-                          </Avatar>
-                        )}
-                        <label className="flex-1">
-                          <Input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) handleFileUpload(file, "profilePictureUrl", formInstance);
-                            }}
-                          />
-                          <Button type="button" variant="outline" className="w-full" asChild>
-                            <span>
-                              <Upload className="h-4 w-4 mr-2" />
-                              {field.value ? "Change Picture" : "Upload Picture"}
-                            </span>
-                          </Button>
-                        </label>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-          </div>
+                    <label className="flex-1">
+                      <Input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleFileUpload(file, "profilePictureUrl", formInstance);
+                        }}
+                      />
+                      <Button type="button" variant="outline" className="w-full" asChild>
+                        <span>
+                          <Upload className="h-4 w-4 mr-2" />
+                          {field.value ? "Change Picture" : "Upload Picture"}
+                        </span>
+                      </Button>
+                    </label>
+                  </div>
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </TabsContent>
 
-          <Separator />
-
-          <div>
-            <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
-              <FileText className="h-4 w-4" />
-              Identification (ID)
-            </h3>
-            <div className="space-y-4">
-              <FormField
-                control={formInstance.control}
-                name="identityDocumentType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Document Type</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value || ""}>
-                      <FormControl>
-                        <SelectTrigger data-testid={isEdit ? "select-edit-id-type" : "select-id-type"}>
-                          <SelectValue placeholder="Select document type" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="PASSPORT">Passport</SelectItem>
-                        <SelectItem value="NATIONAL_ID">National ID</SelectItem>
-                        <SelectItem value="OTHER">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={formInstance.control}
-                name="identityDocumentNumber"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Document Number</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Enter document number" {...field} data-testid={isEdit ? "input-edit-id-number" : "input-id-number"} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={formInstance.control}
-                name="identityDocumentUrl"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>ID Document Scan</FormLabel>
-                    <FormControl>
-                      <div className="flex items-center gap-3">
-                        {field.value && (
-                          <span className="text-sm text-muted-foreground truncate max-w-[150px]">
-                            Document uploaded
-                          </span>
-                        )}
-                        <label className="flex-1">
-                          <Input
-                            type="file"
-                            accept="image/*,.pdf"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) handleFileUpload(file, "identityDocumentUrl", formInstance);
-                            }}
-                          />
-                          <Button type="button" variant="outline" className="w-full" asChild>
-                            <span>
-                              <Upload className="h-4 w-4 mr-2" />
-                              {field.value ? "Change Document" : "Upload Scan"}
-                            </span>
-                          </Button>
-                        </label>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+        <TabsContent value="documents" className="space-y-4 mt-0">
+          <FormField
+            control={formInstance.control}
+            name="identityDocumentType"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Document Type</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value || ""}>
+                  <FormControl>
+                    <SelectTrigger data-testid={isEdit ? "select-edit-id-type" : "select-id-type"}>
+                      <SelectValue placeholder="Select document type" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="PASSPORT">Passport</SelectItem>
+                    <SelectItem value="NATIONAL_ID">National ID</SelectItem>
+                    <SelectItem value="OTHER">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={formInstance.control}
+            name="identityDocumentNumber"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Document Number</FormLabel>
+                <FormControl>
+                  <Input placeholder="Enter document number" {...field} data-testid={isEdit ? "input-edit-id-number" : "input-id-number"} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={formInstance.control}
+            name="identityDocumentUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>ID Document Scan</FormLabel>
+                <FormControl>
+                  <div className="flex items-center gap-3">
+                    {field.value && (
+                      <span className="text-sm text-muted-foreground truncate max-w-[150px]">
+                        Document uploaded
+                      </span>
+                    )}
+                    <label className="flex-1">
+                      <Input
+                        type="file"
+                        accept="image/*,.pdf"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleFileUpload(file, "identityDocumentUrl", formInstance);
+                        }}
+                      />
+                      <Button type="button" variant="outline" className="w-full" asChild>
+                        <span>
+                          <Upload className="h-4 w-4 mr-2" />
+                          {field.value ? "Change Document" : "Upload Scan"}
+                        </span>
+                      </Button>
+                    </label>
+                  </div>
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </TabsContent>
+      </Tabs>
     );
   };
 
