@@ -116,6 +116,7 @@ export default function TenantAdminDashboard() {
   const [copiedCredential, setCopiedCredential] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
   const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
+  const [activeTab, setActiveTab] = useState<"dashboard" | "employees">("dashboard");
   
   const isAdmin = user?.role === "tenant_admin";
 
@@ -755,12 +756,63 @@ export default function TenantAdminDashboard() {
           <div className="flex items-center gap-2">
             <Clock className="h-6 w-6 text-primary" />
             <span className="text-xl font-bold">WorkPunch</span>
-            <span className="text-xs bg-accent text-accent-foreground px-2 py-0.5 rounded-md font-medium">
-              Admin
-            </span>
           </div>
+          <nav className="flex items-center gap-1">
+            <Button
+              variant={activeTab === "dashboard" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setActiveTab("dashboard")}
+              data-testid="nav-dashboard"
+            >
+              Dashboard
+            </Button>
+            <Button
+              variant={activeTab === "employees" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setActiveTab("employees")}
+              data-testid="nav-employees"
+            >
+              Employees
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => window.location.href = "/admin/departments"}
+              data-testid="nav-departments"
+            >
+              Departments
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => window.location.href = "/admin/locations"}
+              data-testid="nav-locations"
+            >
+              Locations
+            </Button>
+          </nav>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground hidden md:block">
+            {employeeLoginUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCopyLoginUrl}
+                data-testid="button-copy-login-url"
+              >
+                {copiedLoginUrl ? (
+                  <>
+                    <Check className="h-4 w-4 mr-2" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-4 w-4 mr-2" />
+                    Copy Login Link
+                  </>
+                )}
+              </Button>
+            )}
+            <span className="text-sm text-muted-foreground hidden lg:block">
               {user?.fullName}
             </span>
             <ThemeToggle />
@@ -772,46 +824,43 @@ export default function TenantAdminDashboard() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-bold" data-testid="text-page-title">
-              Employee Management
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Manage your team members and their access
-            </p>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button 
-              variant="outline" 
-              onClick={() => window.location.href = "/admin/departments"}
-              data-testid="button-manage-departments"
-            >
-              <Building className="h-4 w-4 mr-2" />
-              Departments
-            </Button>
-            <Button 
-              variant="outline" 
-              onClick={() => window.location.href = "/admin/locations"}
-              data-testid="button-manage-locations"
-            >
-              <MapPin className="h-4 w-4 mr-2" />
-              Locations
-            </Button>
+        {activeTab === "dashboard" && (
+          <>
+            <div className="mb-8">
+              <h1 className="text-3xl font-bold" data-testid="text-page-title">
+                Dashboard
+              </h1>
+              <p className="text-muted-foreground mt-1">
+                Overview of your team's activity
+              </p>
+            </div>
+          </>
+        )}
+
+        {activeTab === "employees" && (
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+            <div>
+              <h1 className="text-3xl font-bold" data-testid="text-page-title">
+                Employees
+              </h1>
+              <p className="text-muted-foreground mt-1">
+                Manage your team members and their access
+              </p>
+            </div>
             {isAdmin && (
-            <Dialog open={isDialogOpen} onOpenChange={(open) => {
-              if (open) {
-                setIsDialogOpen(true);
-              } else {
-                handleCloseDialog();
-              }
-            }}>
-              <DialogTrigger asChild>
-                <Button className="touch-manipulation" data-testid="button-add-employee">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Employee
-                </Button>
-              </DialogTrigger>
+              <Dialog open={isDialogOpen} onOpenChange={(open) => {
+                if (open) {
+                  setIsDialogOpen(true);
+                } else {
+                  handleCloseDialog();
+                }
+              }}>
+                <DialogTrigger asChild>
+                  <Button className="touch-manipulation" data-testid="button-add-employee">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Employee
+                  </Button>
+                </DialogTrigger>
             <DialogContent className="max-w-lg">
               {(newEmployeePin || newManagerPassword) ? (
                 <>
@@ -889,12 +938,14 @@ export default function TenantAdminDashboard() {
                 </>
               )}
             </DialogContent>
-          </Dialog>
+              </Dialog>
             )}
           </div>
-        </div>
+        )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        {activeTab === "dashboard" && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b">
               <div>
@@ -1093,158 +1144,121 @@ export default function TenantAdminDashboard() {
             </CardContent>
           </Card>
         </div>
-
-        {employeeLoginUrl && (
-          <Card className="mb-8">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-900/30">
-                    <Link2 className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-                  </div>
-                  <div>
-                    <CardDescription className="text-xs">Employee Login Link</CardDescription>
-                    <CardTitle className="text-base font-medium" data-testid="text-employee-login-url">
-                      {employeeLoginUrl}
-                    </CardTitle>
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleCopyLoginUrl}
-                  data-testid="button-copy-login-url"
-                >
-                  {copiedLoginUrl ? (
-                    <>
-                      <Check className="h-4 w-4 mr-2" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4 mr-2" />
-                      Copy Link
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <p className="text-xs text-muted-foreground">
-                Share this link with your employees so they can clock in without entering a company code
-              </p>
-            </CardContent>
-          </Card>
+          </>
         )}
 
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search employees..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-              data-testid="input-search-employees"
-            />
-          </div>
-          <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-            <SelectTrigger className="w-full md:w-[200px]" data-testid="select-department-filter">
-              <SelectValue placeholder="Filter by department" />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              <SelectItem value="all">All Departments</SelectItem>
-              <SelectItem value="none">No Department</SelectItem>
-              {departments?.map((dept) => (
-                <SelectItem key={dept.id} value={dept.id}>
-                  {dept.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {activeTab === "employees" && (
+          <>
+            <div className="flex flex-col md:flex-row gap-4 mb-6">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search employees..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-employees"
+                />
+              </div>
+              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+                <SelectTrigger className="w-full md:w-[200px]" data-testid="select-department-filter">
+                  <SelectValue placeholder="Filter by department" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="all">All Departments</SelectItem>
+                  <SelectItem value="none">No Department</SelectItem>
+                  {departments?.map((dept) => (
+                    <SelectItem key={dept.id} value={dept.id}>
+                      {dept.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        {isLoading ? (
-          <LoadingSpinner className="py-12" />
-        ) : filteredEmployees && filteredEmployees.length > 0 ? (
-          <Card>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead className="hidden md:table-cell">Username</TableHead>
-                  <TableHead className="hidden md:table-cell">Department</TableHead>
-                  <TableHead className="hidden lg:table-cell">Contact</TableHead>
-                  <TableHead>Status</TableHead>
-                  {isAdmin && <TableHead className="w-[80px]">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredEmployees.map((employee) => (
-                  <TableRow key={employee.id} data-testid={`row-employee-${employee.id}`}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar>
-                          {employee.profilePictureUrl ? (
-                            <AvatarImage src={employee.profilePictureUrl} />
-                          ) : null}
-                          <AvatarFallback>{getInitials(employee.fullName)}</AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <p className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
-                            {employee.fullName}
-                          </p>
-                          <p className="text-sm text-muted-foreground md:hidden">
-                            @{employee.username}
-                          </p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <span className="text-muted-foreground">@{employee.username}</span>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      {employee.department?.name || (
-                        <span className="text-muted-foreground">-</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      <div className="text-sm">
-                        {employee.email && <p>{employee.email}</p>}
-                        {employee.phone && <p className="text-muted-foreground">{employee.phone}</p>}
-                        {!employee.email && !employee.phone && (
-                          <span className="text-muted-foreground">-</span>
+            {isLoading ? (
+              <LoadingSpinner className="py-12" />
+            ) : filteredEmployees && filteredEmployees.length > 0 ? (
+              <Card>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Employee</TableHead>
+                      <TableHead className="hidden md:table-cell">Username</TableHead>
+                      <TableHead className="hidden md:table-cell">Department</TableHead>
+                      <TableHead className="hidden lg:table-cell">Contact</TableHead>
+                      <TableHead>Status</TableHead>
+                      {isAdmin && <TableHead className="w-[80px]">Actions</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredEmployees.map((employee) => (
+                      <TableRow key={employee.id} data-testid={`row-employee-${employee.id}`}>
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <Avatar>
+                              {employee.profilePictureUrl ? (
+                                <AvatarImage src={employee.profilePictureUrl} />
+                              ) : null}
+                              <AvatarFallback>{getInitials(employee.fullName)}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                              <p className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
+                                {employee.fullName}
+                              </p>
+                              <p className="text-sm text-muted-foreground md:hidden">
+                                @{employee.username}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          <span className="text-muted-foreground">@{employee.username}</span>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {employee.department?.name || (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell">
+                          <div className="text-sm">
+                            {employee.email && <p>{employee.email}</p>}
+                            {employee.phone && <p className="text-muted-foreground">{employee.phone}</p>}
+                            {!employee.email && !employee.phone && (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <ActiveBadge isActive={employee.isActive} />
+                        </TableCell>
+                        {isAdmin && (
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleEditEmployee(employee)}
+                              data-testid={`button-edit-employee-${employee.id}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
                         )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <ActiveBadge isActive={employee.isActive} />
-                    </TableCell>
-                    {isAdmin && (
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleEditEmployee(employee)}
-                        data-testid={`button-edit-employee-${employee.id}`}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
-        ) : (
-          <EmptyState
-            icon={Users}
-            title="No employees yet"
-            description={isAdmin ? "Add your first employee to start tracking time" : "No employees available to view"}
-            actionLabel={isAdmin ? "Add Employee" : undefined}
-            onAction={isAdmin ? () => setIsDialogOpen(true) : undefined}
-          />
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            ) : (
+              <EmptyState
+                icon={Users}
+                title="No employees yet"
+                description={isAdmin ? "Add your first employee to start tracking time" : "No employees available to view"}
+                actionLabel={isAdmin ? "Add Employee" : undefined}
+                onAction={isAdmin ? () => setIsDialogOpen(true) : undefined}
+              />
+            )}
+          </>
         )}
       </main>
 
