@@ -1,4 +1,4 @@
-import { Clock, Settings, MapPin, Tag, LogOut, ArrowLeft, Link2, Check, CalendarDays } from "lucide-react";
+import { Clock, Settings, MapPin, Tag, LogOut, ArrowLeft, Link2, Check, CalendarDays, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -120,6 +120,15 @@ export function AdminHeader({
           >
             <CalendarDays className="h-4 w-4 mr-1.5" />
             Scheduler
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setLocation("/admin/reports")}
+            data-testid="nav-reports"
+          >
+            <BarChart3 className="h-4 w-4 mr-1.5" />
+            Reports
           </Button>
         </nav>
 

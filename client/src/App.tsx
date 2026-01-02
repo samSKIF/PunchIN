@@ -15,6 +15,7 @@ import EmployeePunchPage from "@/pages/employee-punch";
 import EmployeeProfilePage from "@/pages/employee-profile";
 import SettingsPage from "@/pages/settings";
 import SchedulerPage from "@/pages/scheduler";
+import ReportsPage from "@/pages/reports";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ 
@@ -100,6 +101,14 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={SchedulerPage} 
+            allowedRoles={["tenant_admin", "manager"]} 
+          />
+        )}
+      </Route>
+      <Route path="/admin/reports">
+        {() => (
+          <ProtectedRoute 
+            component={ReportsPage} 
             allowedRoles={["tenant_admin", "manager"]} 
           />
         )}
