@@ -24,7 +24,7 @@ import { EmptyState } from "@/components/empty-state";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { User, Department, TimeEntry, Location } from "@shared/schema";
+import type { User, Department, TimeEntry, Location, SkillRole } from "@shared/schema";
 
 interface ActiveTimeEntry extends TimeEntry {
   user: User;
@@ -118,6 +118,7 @@ export default function TenantAdminDashboard() {
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
   const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
   const [activeTab, setActiveTab] = useState<"dashboard" | "employees">("dashboard");
+  const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
   
   const isAdmin = user?.role === "tenant_admin";
 
@@ -137,6 +138,21 @@ export default function TenantAdminDashboard() {
     queryKey: ["/api/time-entries/active"],
     refetchInterval: 30000,
   });
+
+  const { data: skillRoles } = useQuery<SkillRole[]>({
+    queryKey: ["/api/skill-roles"],
+  });
+
+  const { data: employeeSkillRoles, refetch: refetchEmployeeSkillRoles } = useQuery<SkillRole[]>({
+    queryKey: ["/api/employees", selectedEmployee?.id, "skill-roles"],
+    enabled: !!selectedEmployee?.id && isEditDialogOpen,
+  });
+
+  useEffect(() => {
+    if (employeeSkillRoles) {
+      setSelectedEmployeeSkillRoles(employeeSkillRoles.map(sr => sr.id));
+    }
+  }, [employeeSkillRoles]);
 
   const createEmployeeMutation = useMutation({
     mutationFn: async (data: CreateEmployeeForm) => {
@@ -233,12 +249,19 @@ export default function TenantAdminDashboard() {
   }, [selectedEmployee, isEditDialogOpen]);
 
   const updateEmployeeMutation = useMutation({
-    mutationFn: async (data: EditEmployeeForm & { id: string }) => {
-      const { id, ...updates } = data;
+    mutationFn: async (data: EditEmployeeForm & { id: string; skillRoleIds?: string[] }) => {
+      const { id, skillRoleIds, ...updates } = data;
       const response = await apiRequest("PATCH", `/api/employees/${id}`, updates);
       if (!response.ok) {
         const errorData = await response.json();
         throw new Error(errorData.error || "Failed to update employee");
+      }
+      if (skillRoleIds !== undefined) {
+        const skillRolesResponse = await apiRequest("PUT", `/api/employees/${id}/skill-roles`, { skillRoleIds });
+        if (!skillRolesResponse.ok) {
+          const errorData = await skillRolesResponse.json();
+          throw new Error(errorData.error || "Failed to update skill roles");
+        }
       }
       return response.json();
     },
@@ -306,6 +329,7 @@ export default function TenantAdminDashboard() {
     setRegeneratedPin(null);
     setCopiedCredential(false);
     setUploadedFiles({});
+    setSelectedEmployeeSkillRoles([]);
     editForm.reset();
   };
 
@@ -556,6 +580,37 @@ export default function TenantAdminDashboard() {
                   </FormItem>
                 )}
               />
+
+              {isEdit && skillRoles && skillRoles.length > 0 && (
+                <div>
+                  <FormLabel>Skill Roles</FormLabel>
+                  <FormDescription>Assign skills used for scheduling</FormDescription>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {skillRoles.map((role) => {
+                      const isSelected = selectedEmployeeSkillRoles.includes(role.id);
+                      return (
+                        <Badge
+                          key={role.id}
+                          variant={isSelected ? "default" : "outline"}
+                          className="cursor-pointer toggle-elevate"
+                          style={isSelected ? { backgroundColor: role.color || "#6366f1" } : undefined}
+                          onClick={() => {
+                            if (isSelected) {
+                              setSelectedEmployeeSkillRoles(prev => prev.filter(id => id !== role.id));
+                            } else {
+                              setSelectedEmployeeSkillRoles(prev => [...prev, role.id]);
+                            }
+                          }}
+                          data-testid={`badge-skill-role-${role.id}`}
+                        >
+                          <Tag className="h-3 w-3 mr-1" />
+                          {role.name}
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1349,6 +1404,7 @@ export default function TenantAdminDashboard() {
                       id: selectedEmployee.id,
                       profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
                       identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
+                      skillRoleIds: selectedEmployeeSkillRoles,
                     };
                     updateEmployeeMutation.mutate(mergedData);
                   }

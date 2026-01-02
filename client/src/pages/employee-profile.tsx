@@ -27,7 +27,7 @@ import { ActiveBadge } from "@/components/status-badge";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { User as UserType, TimeEntry, Location, Department } from "@shared/schema";
+import type { User as UserType, TimeEntry, Location, Department, SkillRole } from "@shared/schema";
 
 const editEmployeeSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
@@ -153,6 +153,11 @@ export default function EmployeeProfilePage() {
 
   const { data: departments } = useQuery<Department[]>({
     queryKey: ["/api/departments"],
+  });
+
+  const { data: employeeSkillRoles } = useQuery<SkillRole[]>({
+    queryKey: ["/api/employees", id, "skill-roles"],
+    enabled: !!id,
   });
 
   const editForm = useForm<EditEmployeeForm>({
@@ -666,6 +671,34 @@ export default function EmployeeProfilePage() {
                   </CardContent>
                 </Card>
               </div>
+
+              {employeeSkillRoles && employeeSkillRoles.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Tag className="h-5 w-5" />
+                      Skill Roles
+                    </CardTitle>
+                    <CardDescription>
+                      Assigned skills for scheduling
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-2">
+                      {employeeSkillRoles.map((role) => (
+                        <Badge
+                          key={role.id}
+                          style={{ backgroundColor: role.color || "#6366f1" }}
+                          className="text-white"
+                          data-testid={`badge-skill-${role.id}`}
+                        >
+                          {role.name}
+                        </Badge>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </TabsContent>
 
             <TabsContent value="history">
