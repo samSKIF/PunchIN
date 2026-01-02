@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Clock, LogOut, Play, Square, Coffee, ArrowRight, MapPin, AlertCircle, Loader2 } from "lucide-react";
+import { Clock, LogOut, Coffee, Square, ArrowRight, MapPin, AlertCircle, Loader2, Home, User, Check } from "lucide-react";
+import { MapContainer, TileLayer, Marker, Circle, useMap } from "react-leaflet";
+import { Icon, LatLngBounds } from "leaflet";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -13,7 +14,26 @@ import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { getDistance } from "geolib";
+import "leaflet/dist/leaflet.css";
 import type { TimeEntry, TimeEntryStatus, Location } from "@shared/schema";
+
+const employeeIcon = new Icon({
+  iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+const workLocationIcon = new Icon({
+  iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
 
 interface CurrentStatus {
   status: TimeEntryStatus | "not_clocked_in";
@@ -32,10 +52,39 @@ interface NearbyLocation {
   distance: number;
 }
 
+function MapBoundsHandler({ 
+  employeeLat, 
+  employeeLng, 
+  locationLat, 
+  locationLng 
+}: { 
+  employeeLat: number; 
+  employeeLng: number; 
+  locationLat?: number; 
+  locationLng?: number;
+}) {
+  const map = useMap();
+  
+  useEffect(() => {
+    if (locationLat !== undefined && locationLng !== undefined) {
+      const bounds = new LatLngBounds(
+        [Math.min(employeeLat, locationLat) - 0.002, Math.min(employeeLng, locationLng) - 0.002],
+        [Math.max(employeeLat, locationLat) + 0.002, Math.max(employeeLng, locationLng) + 0.002]
+      );
+      map.fitBounds(bounds, { padding: [30, 30] });
+    } else {
+      map.setView([employeeLat, employeeLng], 16);
+    }
+  }, [map, employeeLat, employeeLng, locationLat, locationLng]);
+  
+  return null;
+}
+
 export default function EmployeePunchPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { user, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<"home" | "profile">("home");
   
   const [gpsState, setGpsState] = useState<GpsState>({
     latitude: null,
@@ -201,113 +250,74 @@ export default function EmployeePunchPage() {
   }, []);
 
   const formatCurrentTime = () => {
-    return currentTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const hours = currentTime.getHours();
+    const minutes = currentTime.getMinutes();
+    const ampm = hours >= 12 ? "PM" : "AM";
+    const displayHours = hours % 12 || 12;
+    const displayMinutes = minutes.toString().padStart(2, "0");
+    return { time: `${displayHours.toString().padStart(2, "0")}:${displayMinutes}`, ampm };
   };
 
   const status = currentStatus?.status || "not_clocked_in";
   const isLoading = isLoadingStatus || isLoadingRecent;
   const isPending = punchMutation.isPending;
 
+  const getStatusText = () => {
+    if (status === "clocked_in") return "Clocked In";
+    if (status === "on_break") return "On Break";
+    if (isWithinGeofence) return "On Time";
+    return "Out of Range";
+  };
+
+  const timeDisplay = formatCurrentTime();
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="sticky top-0 z-50 bg-background border-b">
-        <div className="max-w-md mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-6 w-6 text-primary" />
-            <span className="text-xl font-bold">WorkPunch</span>
-          </div>
-          <div className="flex items-center gap-2">
+      <header className="bg-background border-b">
+        <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-4">
+          <div className="flex-1" />
+          <h1 className="text-lg font-semibold text-center" data-testid="text-header-status">
+            {status === "not_clocked_in" ? "Clock In" : status === "clocked_in" ? "Working" : "On Break"} - {getStatusText()}
+          </h1>
+          <div className="flex-1 flex justify-end">
             <ThemeToggle />
-            <Button variant="ghost" size="icon" onClick={handleLogout} data-testid="button-logout">
-              <LogOut className="h-5 w-5" />
-            </Button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-md mx-auto w-full px-4 py-6">
+      <main className="flex-1 max-w-md mx-auto w-full flex flex-col">
         {isLoading ? (
-          <LoadingSpinner className="py-12" />
-        ) : (
-          <>
-            <div className="text-center mb-6">
-              <p className="text-muted-foreground text-sm">Welcome back,</p>
-              <h1 className="text-2xl font-bold" data-testid="text-employee-name">
-                {user?.fullName}
-              </h1>
+          <div className="flex-1 flex items-center justify-center">
+            <LoadingSpinner />
+          </div>
+        ) : activeTab === "home" ? (
+          <div className="flex-1 flex flex-col">
+            <div className="text-center py-6 border-b bg-card">
+              <p className="text-6xl font-bold tracking-tight" data-testid="text-current-time">
+                {timeDisplay.time}
+                <span className="text-2xl ml-1 font-normal text-muted-foreground">{timeDisplay.ampm}</span>
+              </p>
             </div>
 
-            <Card className="mb-6">
-              <CardContent className="pt-6">
-                <div className="text-center">
-                  <p className="text-5xl font-mono font-bold mb-4" data-testid="text-current-time">
-                    {formatCurrentTime()}
-                  </p>
-                  <p className="text-muted-foreground text-sm mb-4">
-                    {new Date().toLocaleDateString([], { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
-                  </p>
-                  {status !== "not_clocked_in" && (
-                    <div className="flex justify-center">
-                      <TimeStatusBadge status={status as TimeEntryStatus} />
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {status === "not_clocked_in" && (hasLocationsConfigured || isLoadingLocations) && (
-              <Card className="mb-6">
-                <CardContent className="pt-4">
-                  {isLoadingLocations || gpsState.loading ? (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>{isLoadingLocations ? "Checking work locations..." : "Getting your location..."}</span>
-                    </div>
-                  ) : gpsState.error ? (
-                    <Alert variant="destructive">
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertDescription>{gpsState.error}</AlertDescription>
-                    </Alert>
-                  ) : isWithinGeofence && nearestLocation ? (
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-5 w-5 text-green-600" />
-                      <div>
-                        <p className="font-medium text-green-600" data-testid="text-location-status">
-                          At {nearestLocation.location.name}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {nearestLocation.distance}m from check-in point
-                        </p>
-                      </div>
-                    </div>
-                  ) : nearestLocation ? (
-                    <Alert variant="destructive">
-                      <MapPin className="h-4 w-4" />
-                      <AlertDescription>
-                        You are {nearestLocation.distance}m away from {nearestLocation.location.name} (max {nearestLocation.location.radius}m). 
-                        Move closer to clock in.
-                      </AlertDescription>
-                    </Alert>
-                  ) : null}
-                </CardContent>
-              </Card>
-            )}
-
-            <div className="space-y-3 mb-8">
+            <div className="flex-1 flex flex-col items-center justify-center py-8 px-4 bg-card">
               {status === "not_clocked_in" && (
-                <Button
-                  className="w-full h-24 text-xl font-semibold rounded-2xl"
+                <button
                   onClick={() => punchMutation.mutate("clock_in")}
                   disabled={isPending || isLoadingLocations || !isWithinGeofence}
+                  className="relative w-48 h-48 rounded-full bg-primary flex flex-col items-center justify-center text-primary-foreground shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-transform active:scale-95"
                   data-testid="button-clock-in"
                 >
-                  <Play className="h-8 w-8 mr-3" />
-                  {isPending ? "Clocking In..." : isLoadingLocations ? "Loading..." : (hasLocationsConfigured && gpsState.loading) ? "Locating..." : "Clock In"}
-                </Button>
+                  <div className="absolute inset-0 rounded-full border-8 border-primary/30" />
+                  <svg className="w-12 h-12 mb-2" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M9 11.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm6 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-.29.02-.58.05-.86 2.36-1.05 4.23-2.98 5.21-5.37C11.07 8.33 14.05 10 17.42 10c.78 0 1.53-.09 2.25-.26.21.71.33 1.47.33 2.26 0 4.41-3.59 8-8 8z"/>
+                  </svg>
+                  <span className="text-xl font-bold">Tap to</span>
+                  <span className="text-xl font-bold">Clock In</span>
+                </button>
               )}
 
               {status === "clocked_in" && (
-                <>
+                <div className="flex flex-col gap-4 w-full max-w-xs">
                   <Button
                     variant="outline"
                     className="w-full h-16 text-lg font-semibold"
@@ -316,94 +326,227 @@ export default function EmployeePunchPage() {
                     data-testid="button-start-break"
                   >
                     <Coffee className="h-6 w-6 mr-2" />
-                    {isPending ? "Starting Break..." : "Start Break"}
+                    {isPending ? "Starting..." : "Start Break"}
                   </Button>
-                  <Button
-                    variant="destructive"
-                    className="w-full h-24 text-xl font-semibold rounded-2xl"
+                  <button
                     onClick={() => punchMutation.mutate("clock_out")}
                     disabled={isPending}
+                    className="relative w-48 h-48 mx-auto rounded-full bg-destructive flex flex-col items-center justify-center text-destructive-foreground shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-transform active:scale-95"
                     data-testid="button-clock-out"
                   >
-                    <Square className="h-8 w-8 mr-3" />
-                    {isPending ? "Clocking Out..." : "Clock Out"}
-                  </Button>
-                </>
+                    <div className="absolute inset-0 rounded-full border-8 border-destructive/30" />
+                    <Square className="w-12 h-12 mb-2" />
+                    <span className="text-xl font-bold">Tap to</span>
+                    <span className="text-xl font-bold">Clock Out</span>
+                  </button>
+                </div>
               )}
 
               {status === "on_break" && (
-                <Button
-                  className="w-full h-24 text-xl font-semibold rounded-2xl"
+                <button
                   onClick={() => punchMutation.mutate("end_break")}
                   disabled={isPending}
+                  className="relative w-48 h-48 rounded-full bg-amber-500 flex flex-col items-center justify-center text-white shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-transform active:scale-95"
                   data-testid="button-end-break"
                 >
-                  <ArrowRight className="h-8 w-8 mr-3" />
-                  {isPending ? "Ending Break..." : "End Break"}
-                </Button>
+                  <div className="absolute inset-0 rounded-full border-8 border-amber-400/50" />
+                  <ArrowRight className="w-12 h-12 mb-2" />
+                  <span className="text-xl font-bold">Tap to</span>
+                  <span className="text-xl font-bold">End Break</span>
+                </button>
               )}
             </div>
 
-            {currentStatus?.currentEntry && (
-              <Card className="mb-6">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium">Current Session</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex justify-between items-center">
+            <Card className="mx-4 mb-4 rounded-xl">
+              <CardContent className="py-4">
+                {isLoadingLocations || gpsState.loading ? (
+                  <div className="flex items-center gap-3">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                     <div>
-                      <p className="text-2xl font-mono font-bold" data-testid="text-clock-in-time">
-                        {formatTime(currentStatus.currentEntry.clockInTime)}
+                      <p className="font-medium">Checking location...</p>
+                      <p className="text-sm text-muted-foreground">
+                        {isLoadingLocations ? "Loading work locations" : "Getting your GPS position"}
                       </p>
-                      <p className="text-sm text-muted-foreground">Clocked in</p>
-                    </div>
-                    <ArrowRight className="h-5 w-5 text-muted-foreground" />
-                    <div className="text-right">
-                      <p className="text-2xl font-mono font-bold">Now</p>
-                      <p className="text-sm text-muted-foreground">In progress</p>
                     </div>
                   </div>
+                ) : gpsState.error ? (
+                  <div className="flex items-center gap-3">
+                    <AlertCircle className="h-6 w-6 text-destructive" />
+                    <div>
+                      <p className="font-medium text-destructive">Location Error</p>
+                      <p className="text-sm text-muted-foreground">{gpsState.error}</p>
+                    </div>
+                  </div>
+                ) : !hasLocationsConfigured ? (
+                  <div className="flex items-center gap-3">
+                    <Check className="h-6 w-6 text-green-600" />
+                    <div>
+                      <p className="font-medium">
+                        <span className="font-semibold">Status:</span> Ready
+                      </p>
+                      <p className="text-sm text-muted-foreground">No location restrictions</p>
+                    </div>
+                  </div>
+                ) : isWithinGeofence && nearestLocation ? (
+                  <div className="flex items-center gap-3">
+                    <Check className="h-6 w-6 text-green-600" />
+                    <div>
+                      <p className="font-medium">
+                        <span className="font-semibold">Status:</span> On Time
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        <span className="font-semibold">Location:</span> {nearestLocation.location.name}
+                      </p>
+                    </div>
+                  </div>
+                ) : nearestLocation ? (
+                  <div className="flex items-center gap-3">
+                    <AlertCircle className="h-6 w-6 text-destructive" />
+                    <div>
+                      <p className="font-medium text-destructive">
+                        <span className="font-semibold">Status:</span> Out of Range
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {nearestLocation.distance}m from {nearestLocation.location.name}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            {gpsState.latitude !== null && gpsState.longitude !== null && (
+              <div className="mx-4 mb-4 rounded-xl overflow-hidden border" style={{ height: "200px" }}>
+                <MapContainer
+                  center={[gpsState.latitude, gpsState.longitude]}
+                  zoom={16}
+                  style={{ height: "100%", width: "100%" }}
+                  zoomControl={false}
+                  attributionControl={false}
+                >
+                  <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                  
+                  <MapBoundsHandler
+                    employeeLat={gpsState.latitude}
+                    employeeLng={gpsState.longitude}
+                    locationLat={nearestLocation?.location.latitude}
+                    locationLng={nearestLocation?.location.longitude}
+                  />
+
+                  <Marker 
+                    position={[gpsState.latitude, gpsState.longitude]} 
+                    icon={employeeIcon}
+                  />
+
+                  {nearestLocation && (
+                    <>
+                      <Circle
+                        center={[nearestLocation.location.latitude, nearestLocation.location.longitude]}
+                        radius={nearestLocation.location.radius}
+                        pathOptions={{
+                          color: isWithinGeofence ? "#22c55e" : "#ef4444",
+                          fillColor: isWithinGeofence ? "#22c55e" : "#ef4444",
+                          fillOpacity: 0.2,
+                          weight: 2,
+                        }}
+                      />
+                      <Marker
+                        position={[nearestLocation.location.latitude, nearestLocation.location.longitude]}
+                        icon={workLocationIcon}
+                      />
+                    </>
+                  )}
+                </MapContainer>
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 bg-background/90 backdrop-blur-sm px-3 py-1 rounded-full text-sm font-medium z-[500]" style={{ position: "relative", marginTop: "-40px" }}>
+                  {isWithinGeofence ? (
+                    <span className="text-green-600">You are in range.</span>
+                  ) : nearestLocation ? (
+                    <span className="text-destructive">{nearestLocation.distance}m away</span>
+                  ) : (
+                    <span className="text-muted-foreground">No work location set</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex-1 p-4">
+            <div className="text-center mb-6 pt-4">
+              <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                <User className="w-10 h-10 text-primary" />
+              </div>
+              <h2 className="text-xl font-bold" data-testid="text-employee-name">{user?.fullName}</h2>
+              <p className="text-muted-foreground">{user?.username}</p>
+            </div>
+
+            <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
+            {recentEntries && recentEntries.length > 0 ? (
+              <div className="space-y-3">
+                {recentEntries.slice(0, 5).map((entry) => (
+                  <Card key={entry.id} data-testid={`card-entry-${entry.id}`}>
+                    <CardContent className="py-4">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="font-medium">{formatDate(entry.clockInTime)}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {formatTime(entry.clockInTime)} - {formatTime(entry.clockOutTime)}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-mono font-semibold">
+                            {calculateDuration(entry.clockInTime, entry.clockOutTime)}
+                          </p>
+                          <TimeStatusBadge status={entry.status as TimeEntryStatus} />
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <Card>
+                <CardContent className="py-8 text-center">
+                  <Clock className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-muted-foreground">No recent time entries</p>
                 </CardContent>
               </Card>
             )}
 
-            <div>
-              <h2 className="text-lg font-semibold mb-4">Recent Activity</h2>
-              {recentEntries && recentEntries.length > 0 ? (
-                <div className="space-y-3">
-                  {recentEntries.slice(0, 5).map((entry) => (
-                    <Card key={entry.id} data-testid={`card-entry-${entry.id}`}>
-                      <CardContent className="py-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <p className="font-medium">{formatDate(entry.clockInTime)}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {formatTime(entry.clockInTime)} - {formatTime(entry.clockOutTime)}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-mono font-semibold">
-                              {calculateDuration(entry.clockInTime, entry.clockOutTime)}
-                            </p>
-                            <TimeStatusBadge status={entry.status as TimeEntryStatus} />
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              ) : (
-                <Card>
-                  <CardContent className="py-8 text-center">
-                    <Clock className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                    <p className="text-muted-foreground">No recent time entries</p>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          </>
+            <Button 
+              variant="outline" 
+              className="w-full mt-6" 
+              onClick={handleLogout}
+              data-testid="button-logout"
+            >
+              <LogOut className="h-4 w-4 mr-2" />
+              Sign Out
+            </Button>
+          </div>
         )}
       </main>
+
+      <nav className="sticky bottom-0 bg-background border-t z-50">
+        <div className="max-w-md mx-auto flex">
+          <button
+            onClick={() => setActiveTab("home")}
+            className={`flex-1 py-4 flex flex-col items-center gap-1 transition-colors ${
+              activeTab === "home" ? "text-primary" : "text-muted-foreground"
+            }`}
+            data-testid="nav-home"
+          >
+            <Home className="h-6 w-6" />
+          </button>
+          <button
+            onClick={() => setActiveTab("profile")}
+            className={`flex-1 py-4 flex flex-col items-center gap-1 transition-colors ${
+              activeTab === "profile" ? "text-primary" : "text-muted-foreground"
+            }`}
+            data-testid="nav-profile"
+          >
+            <User className="h-6 w-6" />
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }
