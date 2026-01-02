@@ -159,11 +159,13 @@ All data models (except tenants itself) include a `tenant_id` field. Data isolat
   - Skill Roles management page accessible via Settings > Skill Roles
   - Create/edit/delete skill roles with custom colors
   - Assign multiple skill roles to employees via employee edit form
-  - Skill roles displayed on employee profile page
+  - Skill roles displayed on employee profile page (admin view)
+  - Employees can see their own skill roles on their punch page profile tab
   - API endpoints:
     - GET /api/skill-roles - List all skill roles for tenant
     - POST /api/skill-roles - Create skill role (tenant_admin only)
     - PATCH /api/skill-roles/:id - Update skill role (tenant_admin only)
     - DELETE /api/skill-roles/:id - Delete skill role (tenant_admin only)
-    - GET /api/employees/:id/skill-roles - Get employee's skill roles
-    - PUT /api/employees/:id/skill-roles - Set employee's skill roles
+    - GET /api/my-skill-roles - Get current user's skill roles (all authenticated users)
+    - GET /api/employees/:id/skill-roles - Get employee's skill roles (admin/manager)
+    - PUT /api/employees/:id/skill-roles - Set employee's skill roles (tenant_admin only)

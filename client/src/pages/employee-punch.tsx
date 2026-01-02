@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Clock, LogOut, Coffee, Square, ArrowRight, MapPin, AlertCircle, Loader2, Home, User, Check } from "lucide-react";
+import { Clock, LogOut, Coffee, Square, ArrowRight, MapPin, AlertCircle, Loader2, Home, User, Check, Tag } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Circle, useMap } from "react-leaflet";
 import { Icon, LatLngBounds } from "leaflet";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeStatusBadge } from "@/components/status-badge";
@@ -16,7 +17,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { getDistance } from "geolib";
 import "leaflet/dist/leaflet.css";
-import type { TimeEntry, TimeEntryStatus, Location } from "@shared/schema";
+import type { TimeEntry, TimeEntryStatus, Location, SkillRole } from "@shared/schema";
 
 const employeeIcon = new Icon({
   iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
@@ -106,6 +107,10 @@ export default function EmployeePunchPage() {
 
   const { data: locations, isLoading: isLoadingLocations } = useQuery<Location[]>({
     queryKey: ["/api/locations"],
+  });
+
+  const { data: mySkillRoles } = useQuery<SkillRole[]>({
+    queryKey: ["/api/my-skill-roles"],
   });
 
   useEffect(() => {
@@ -499,6 +504,27 @@ export default function EmployeePunchPage() {
               <h2 className="text-xl font-bold" data-testid="text-employee-name">{user?.fullName}</h2>
               <p className="text-muted-foreground">@{user?.username}</p>
             </div>
+
+            {mySkillRoles && mySkillRoles.length > 0 && (
+              <div className="mb-6">
+                <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                  <Tag className="h-5 w-5" />
+                  My Skills
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {mySkillRoles.map((role) => (
+                    <Badge
+                      key={role.id}
+                      style={{ backgroundColor: role.color || "#6366f1" }}
+                      className="text-white"
+                      data-testid={`badge-my-skill-${role.id}`}
+                    >
+                      {role.name}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
             {recentEntries && recentEntries.length > 0 ? (
