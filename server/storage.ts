@@ -9,7 +9,7 @@ import {
   type Department, type InsertDepartment,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, or, inArray } from "drizzle-orm";
+import { eq, and, desc, or, inArray, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Tenant operations
@@ -141,7 +141,7 @@ export class DatabaseStorage implements IStorage {
 
   async getUserByTenantAndUsername(tenantId: string, username: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(
-      and(eq(users.tenantId, tenantId), eq(users.username, username))
+      and(eq(users.tenantId, tenantId), sql`LOWER(${users.username}) = LOWER(${username})`)
     );
     return user || undefined;
   }

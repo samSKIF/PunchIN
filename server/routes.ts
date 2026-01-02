@@ -134,22 +134,31 @@ export async function registerRoutes(
     try {
       const data = employeeLoginSchema.parse(req.body);
       
+      console.log("Employee login attempt:", { companyCode: data.companyCode, username: data.username, pinLength: data.pin?.length });
+      
       // Find tenant by company code
       const tenant = await storage.getTenantByCompanyCode(data.companyCode);
       if (!tenant) {
-        return res.status(401).json({ error: "Invalid company code" });
+        console.log("Tenant not found for company code:", data.companyCode);
+        return res.status(401).json({ error: "Invalid company code, username or PIN. Please try again." });
       }
+
+      console.log("Found tenant:", tenant.id, tenant.name);
 
       // Find user by tenant and username
       const user = await storage.getUserByTenantAndUsername(tenant.id, data.username);
       
       if (!user || !user.pinHash) {
-        return res.status(401).json({ error: "Invalid credentials" });
+        console.log("User not found or no PIN hash:", { found: !!user, hasPin: !!user?.pinHash, username: data.username });
+        return res.status(401).json({ error: "Invalid company code, username or PIN. Please try again." });
       }
+
+      console.log("Found user:", user.id, user.username, user.fullName);
 
       const pinValid = await verifyPin(data.pin, user.pinHash);
       if (!pinValid) {
-        return res.status(401).json({ error: "Invalid credentials" });
+        console.log("PIN verification failed for user:", user.username);
+        return res.status(401).json({ error: "Invalid company code, username or PIN. Please try again." });
       }
 
       if (!user.isActive) {
