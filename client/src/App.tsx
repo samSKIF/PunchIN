@@ -55,7 +55,7 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={TenantAdminDashboard} 
-            allowedRoles={["tenant_admin"]} 
+            allowedRoles={["tenant_admin", "manager"]} 
           />
         )}
       </Route>
@@ -63,7 +63,7 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={LocationsPage} 
-            allowedRoles={["tenant_admin"]} 
+            allowedRoles={["tenant_admin", "manager"]} 
           />
         )}
       </Route>
@@ -71,7 +71,7 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={DepartmentsPage} 
-            allowedRoles={["tenant_admin"]} 
+            allowedRoles={["tenant_admin", "manager"]} 
           />
         )}
       </Route>
