@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -32,6 +32,16 @@ const createEmployeeSchema = z.object({
 
 type CreateEmployeeForm = z.infer<typeof createEmployeeSchema>;
 
+const editEmployeeSchema = z.object({
+  fullName: z.string().min(1, "Full name is required"),
+  username: z.string().min(3, "Username must be at least 3 characters"),
+  email: z.string().email().optional().or(z.literal("")),
+  phone: z.string().optional(),
+  role: z.enum(["employee", "manager"]),
+});
+
+type EditEmployeeForm = z.infer<typeof editEmployeeSchema>;
+
 interface EmployeeWithPin extends User {
   generatedPin?: string;
 }
@@ -41,8 +51,11 @@ export default function TenantAdminDashboard() {
   const { toast } = useToast();
   const { user, logout } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [newEmployeePin, setNewEmployeePin] = useState<string | null>(null);
+  const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
   const [copiedPin, setCopiedPin] = useState(false);
 
   const { data: employees, isLoading } = useQuery<User[]>({
@@ -87,6 +100,94 @@ export default function TenantAdminDashboard() {
     },
   });
 
+  const editForm = useForm<EditEmployeeForm>({
+    resolver: zodResolver(editEmployeeSchema),
+    defaultValues: {
+      fullName: "",
+      username: "",
+      email: "",
+      phone: "",
+      role: "employee",
+    },
+  });
+
+  useEffect(() => {
+    if (selectedEmployee && isEditDialogOpen) {
+      editForm.reset({
+        fullName: selectedEmployee.fullName,
+        username: selectedEmployee.username,
+        email: selectedEmployee.email || "",
+        phone: selectedEmployee.phone || "",
+        role: selectedEmployee.role as "employee" | "manager",
+      });
+    }
+  }, [selectedEmployee, isEditDialogOpen]);
+
+  const updateEmployeeMutation = useMutation({
+    mutationFn: async (data: EditEmployeeForm & { id: string; regeneratePin?: boolean }) => {
+      const { id, ...updateData } = data;
+      const response = await apiRequest("PATCH", `/api/employees/${id}`, {
+        ...updateData,
+        canManageSchedules: updateData.role === "manager",
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to update employee");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      if (data.generatedPin) {
+        setRegeneratedPin(data.generatedPin);
+      } else {
+        setIsEditDialogOpen(false);
+        setSelectedEmployee(null);
+        toast({
+          title: "Employee updated",
+          description: "The employee has been updated successfully.",
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update employee. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const regeneratePinMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await apiRequest("PATCH", `/api/employees/${id}`, {
+        regeneratePin: true,
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to regenerate PIN");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      if (data.generatedPin) {
+        setRegeneratedPin(data.generatedPin);
+        toast({
+          title: "PIN regenerated",
+          description: "A new PIN has been generated for this employee.",
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to regenerate PIN. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleLogout = () => {
     logout();
     setLocation("/");
@@ -98,9 +199,24 @@ export default function TenantAdminDashboard() {
     setCopiedPin(false);
   };
 
+  const handleCloseEditDialog = () => {
+    setIsEditDialogOpen(false);
+    setSelectedEmployee(null);
+    setRegeneratedPin(null);
+    setCopiedPin(false);
+    editForm.reset();
+  };
+
+  const handleEditEmployee = (employee: User) => {
+    setSelectedEmployee(employee);
+    setRegeneratedPin(null);
+    setIsEditDialogOpen(true);
+  };
+
   const handleCopyPin = async () => {
-    if (newEmployeePin) {
-      await navigator.clipboard.writeText(newEmployeePin);
+    const pin = newEmployeePin || regeneratedPin;
+    if (pin) {
+      await navigator.clipboard.writeText(pin);
       setCopiedPin(true);
       setTimeout(() => setCopiedPin(false), 2000);
     }
@@ -380,6 +496,7 @@ export default function TenantAdminDashboard() {
                   <TableHead className="hidden md:table-cell">Username</TableHead>
                   <TableHead className="hidden md:table-cell">Contact</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="w-[80px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -415,6 +532,16 @@ export default function TenantAdminDashboard() {
                     <TableCell>
                       <ActiveBadge isActive={employee.isActive} />
                     </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleEditEmployee(employee)}
+                        data-testid={`button-edit-employee-${employee.id}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -430,6 +557,186 @@ export default function TenantAdminDashboard() {
           />
         )}
       </main>
+
+      <Dialog open={isEditDialogOpen} onOpenChange={(open) => !open && handleCloseEditDialog()}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Employee</DialogTitle>
+            <DialogDescription>
+              Update employee information or regenerate their PIN.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {regeneratedPin ? (
+            <div className="space-y-4">
+              <div className="text-center p-4 bg-accent rounded-lg">
+                <p className="text-sm text-muted-foreground mb-2">New PIN for {selectedEmployee?.fullName}</p>
+                <p className="text-4xl font-mono font-bold tracking-widest" data-testid="text-regenerated-pin">
+                  {regeneratedPin}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={handleCopyPin}
+                  data-testid="button-copy-regenerated-pin"
+                >
+                  {copiedPin ? (
+                    <>
+                      <Check className="h-4 w-4 mr-2" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 mr-2" />
+                      Copy PIN
+                    </>
+                  )}
+                </Button>
+                <Button onClick={handleCloseEditDialog} data-testid="button-done-regenerated-pin">
+                  Done
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground text-center">
+                Make sure to save this PIN. It will only be shown once.
+              </p>
+            </div>
+          ) : (
+            <Form {...editForm}>
+              <form
+                onSubmit={editForm.handleSubmit((data) => {
+                  if (selectedEmployee) {
+                    updateEmployeeMutation.mutate({ ...data, id: selectedEmployee.id });
+                  }
+                })}
+                className="space-y-4"
+              >
+                <FormField
+                  control={editForm.control}
+                  name="fullName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Full Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="John Smith" {...field} data-testid="input-edit-fullname" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editForm.control}
+                  name="username"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Username</FormLabel>
+                      <FormControl>
+                        <Input placeholder="jsmith" {...field} data-testid="input-edit-username" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editForm.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Email (Optional)</FormLabel>
+                      <FormControl>
+                        <Input type="email" placeholder="john@example.com" {...field} data-testid="input-edit-email" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editForm.control}
+                  name="phone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Phone (Optional)</FormLabel>
+                      <FormControl>
+                        <Input placeholder="+1 555 123 4567" {...field} data-testid="input-edit-phone" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editForm.control}
+                  name="role"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Role</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-edit-role">
+                            <SelectValue placeholder="Select a role" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="employee">
+                            <div className="flex items-center gap-2">
+                              <Users className="h-4 w-4" />
+                              <span>Employee</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="manager">
+                            <div className="flex items-center gap-2">
+                              <UserCog className="h-4 w-4" />
+                              <span>Manager</span>
+                            </div>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <div className="pt-2 border-t">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => selectedEmployee && regeneratePinMutation.mutate(selectedEmployee.id)}
+                    disabled={regeneratePinMutation.isPending}
+                    data-testid="button-regenerate-pin"
+                  >
+                    <RefreshCw className={`h-4 w-4 mr-2 ${regeneratePinMutation.isPending ? "animate-spin" : ""}`} />
+                    {regeneratePinMutation.isPending ? "Regenerating..." : "Regenerate PIN"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground mt-1 text-center">
+                    Generate a new 4-digit PIN for this employee
+                  </p>
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={handleCloseEditDialog}
+                    data-testid="button-cancel-edit"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="flex-1"
+                    disabled={updateEmployeeMutation.isPending}
+                    data-testid="button-save-employee"
+                  >
+                    {updateEmployeeMutation.isPending ? "Saving..." : "Save Changes"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
