@@ -791,6 +791,19 @@ export async function registerRoutes(
     }
   });
 
+  // Get active time entries for tenant (admin/manager dashboard)
+  app.get("/api/time-entries/active", requireRole("tenant_admin", "manager"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const activeEntries = await storage.getActiveTimeEntriesForTenant(req.session.tenantId);
+      res.json(activeEntries);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch active time entries" });
+    }
+  });
+
   // Clock in
   app.post("/api/time-entries/clock_in", requireRole("employee"), async (req, res) => {
     try {
