@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2, Settings } from "lucide-react";
+import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2, Settings, Tag } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -815,6 +815,10 @@ export default function TenantAdminDashboard() {
                 <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
                   <MapPin className="h-4 w-4 mr-2" />
                   Locations
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLocation("/admin/skill-roles")} data-testid="nav-skill-roles">
+                  <Tag className="h-4 w-4 mr-2" />
+                  Skill Roles
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleLogout} data-testid="button-logout">
                   <LogOut className="h-4 w-4 mr-2" />

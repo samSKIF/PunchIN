@@ -8,7 +8,7 @@ import { format, formatDistanceToNow, differenceInMinutes, differenceInHours } f
 import { 
   ArrowLeft, Clock, MapPin, Building, Calendar, Mail, Phone, 
   User, Briefcase, DollarSign, Timer, Coffee, LogIn, LogOut,
-  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check
+  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check, Tag
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -408,6 +408,10 @@ export default function EmployeeProfilePage() {
                 <DropdownMenuItem onClick={() => setLocation("/admin/locations")} data-testid="nav-locations">
                   <MapPin className="h-4 w-4 mr-2" />
                   Locations
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLocation("/admin/skill-roles")} data-testid="nav-skill-roles">
+                  <Tag className="h-4 w-4 mr-2" />
+                  Skill Roles
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => { logout(); setLocation("/"); }} data-testid="button-logout">
                   <LogOut className="h-4 w-4 mr-2" />
