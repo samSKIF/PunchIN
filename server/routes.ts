@@ -243,6 +243,106 @@ export async function registerRoutes(
     }
   });
 
+  // Get tenant admin info (for editing)
+  app.get("/api/tenants/:id/admin", requireRole("super_admin"), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const admin = await storage.getTenantAdmin(id);
+      if (!admin) {
+        return res.status(404).json({ error: "Tenant admin not found" });
+      }
+      res.json(getSafeUser(admin));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch tenant admin" });
+    }
+  });
+
+  // Zod schema for updating tenant
+  const updateTenantSchema = z.object({
+    name: z.string().min(1, "Company name is required"),
+    subscriptionStatus: z.enum(["active", "trial", "suspended", "cancelled"]),
+  });
+
+  // Update tenant info
+  app.patch("/api/tenants/:id", requireRole("super_admin"), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const data = updateTenantSchema.parse(req.body);
+
+      const updated = await storage.updateTenant(id, { 
+        name: data.name, 
+        subscriptionStatus: data.subscriptionStatus 
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Tenant not found" });
+      }
+
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update tenant" });
+    }
+  });
+
+  // Zod schema for updating tenant admin
+  const updateTenantAdminSchema = z.object({
+    email: z.string().email("Valid email is required"),
+    password: z.string().min(6, "Password must be at least 6 characters").optional().or(z.literal("")),
+    fullName: z.string().min(1, "Full name is required"),
+  });
+
+  // Update tenant admin info (email/password)
+  app.patch("/api/tenants/:id/admin", requireRole("super_admin"), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const data = updateTenantAdminSchema.parse(req.body);
+
+      const admin = await storage.getTenantAdmin(id);
+      if (!admin) {
+        return res.status(404).json({ error: "Tenant admin not found" });
+      }
+
+      const updateData: { email?: string; passwordHash?: string; fullName?: string } = {};
+
+      if (data.email && data.email !== admin.email) {
+        // Check if email is already in use by another user
+        const existingUser = await storage.getUserByEmail(data.email);
+        if (existingUser && existingUser.id !== admin.id) {
+          return res.status(400).json({ error: "Email is already in use" });
+        }
+        updateData.email = data.email;
+      }
+
+      if (data.password && data.password.length > 0) {
+        updateData.passwordHash = await hashPassword(data.password);
+      }
+
+      if (data.fullName && data.fullName !== admin.fullName) {
+        updateData.fullName = data.fullName;
+      }
+
+      if (Object.keys(updateData).length === 0) {
+        return res.json(getSafeUser(admin));
+      }
+
+      const updated = await storage.updateUser(admin.id, updateData);
+      if (!updated) {
+        return res.status(500).json({ error: "Failed to update admin" });
+      }
+
+      res.json(getSafeUser(updated));
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
+      console.error("Update tenant admin error:", error);
+      res.status(500).json({ error: "Failed to update tenant admin" });
+    }
+  });
+
   // ==================== DEPARTMENT ROUTES (Tenant Admin) ====================
 
   // Get departments for current tenant

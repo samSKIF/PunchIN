@@ -34,6 +34,7 @@ export interface IStorage {
   getUsersByTenant(tenantId: string): Promise<User[]>;
   getUsersByDepartment(departmentId: string): Promise<User[]>;
   getManagersAndEmployeesByTenant(tenantId: string): Promise<User[]>;
+  getTenantAdmin(tenantId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, user: Partial<InsertUser>): Promise<User | undefined>;
   deleteUser(id: string): Promise<boolean>;
@@ -167,6 +168,16 @@ export class DatabaseStorage implements IStorage {
         or(eq(users.role, "employee"), eq(users.role, "manager"))
       )
     ).orderBy(desc(users.createdAt));
+  }
+
+  async getTenantAdmin(tenantId: string): Promise<User | undefined> {
+    const [admin] = await db.select().from(users).where(
+      and(
+        eq(users.tenantId, tenantId),
+        eq(users.role, "tenant_admin")
+      )
+    );
+    return admin || undefined;
   }
 
   async createUser(user: InsertUser): Promise<User> {
