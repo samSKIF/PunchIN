@@ -1,6 +1,6 @@
 import { 
   tenants, users, timeEntries, schedules, integrations, locations, departments, skillRoles, userSkillRoles,
-  locationOperatingHours, employeeAvailability,
+  locationOperatingHours, employeeAvailability, webauthnCredentials,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
   type TimeEntry, type InsertTimeEntry,
@@ -12,6 +12,7 @@ import {
   type UserSkillRole, type InsertUserSkillRole,
   type LocationOperatingHours, type InsertLocationOperatingHours,
   type EmployeeAvailability, type InsertEmployeeAvailability,
+  type WebauthnCredential, type InsertWebauthnCredential,
   type DayOfWeek,
 } from "@shared/schema";
 import { db } from "./db";
@@ -89,6 +90,14 @@ export interface IStorage {
   // Employee availability operations
   getEmployeeAvailability(userId: string): Promise<EmployeeAvailability[]>;
   setEmployeeAvailability(userId: string, availability: InsertEmployeeAvailability[]): Promise<EmployeeAvailability[]>;
+
+  // WebAuthn credential operations
+  getWebauthnCredentialsByUser(userId: string): Promise<WebauthnCredential[]>;
+  getWebauthnCredentialByCredentialId(credentialId: string): Promise<WebauthnCredential | undefined>;
+  createWebauthnCredential(credential: InsertWebauthnCredential): Promise<WebauthnCredential>;
+  updateWebauthnCredentialCounter(id: string, counter: number): Promise<void>;
+  deleteWebauthnCredential(id: string): Promise<boolean>;
+  hasUserWebauthnCredentials(userId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -442,6 +451,43 @@ export class DatabaseStorage implements IStorage {
       return created;
     }
     return [];
+  }
+
+  // WebAuthn credential operations
+  async getWebauthnCredentialsByUser(userId: string): Promise<WebauthnCredential[]> {
+    return db.select().from(webauthnCredentials)
+      .where(eq(webauthnCredentials.userId, userId))
+      .orderBy(desc(webauthnCredentials.createdAt));
+  }
+
+  async getWebauthnCredentialByCredentialId(credentialId: string): Promise<WebauthnCredential | undefined> {
+    const [credential] = await db.select().from(webauthnCredentials)
+      .where(eq(webauthnCredentials.credentialId, credentialId));
+    return credential || undefined;
+  }
+
+  async createWebauthnCredential(credential: InsertWebauthnCredential): Promise<WebauthnCredential> {
+    const [created] = await db.insert(webauthnCredentials).values(credential).returning();
+    return created;
+  }
+
+  async updateWebauthnCredentialCounter(id: string, counter: number): Promise<void> {
+    await db.update(webauthnCredentials)
+      .set({ counter, lastUsedAt: new Date() })
+      .where(eq(webauthnCredentials.id, id));
+  }
+
+  async deleteWebauthnCredential(id: string): Promise<boolean> {
+    await db.delete(webauthnCredentials).where(eq(webauthnCredentials.id, id));
+    return true;
+  }
+
+  async hasUserWebauthnCredentials(userId: string): Promise<boolean> {
+    const creds = await db.select({ id: webauthnCredentials.id })
+      .from(webauthnCredentials)
+      .where(eq(webauthnCredentials.userId, userId))
+      .limit(1);
+    return creds.length > 0;
   }
 }
 

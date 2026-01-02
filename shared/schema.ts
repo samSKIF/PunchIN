@@ -149,6 +149,20 @@ export const employeeAvailability = pgTable("employee_availability", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// WebAuthn credentials - for biometric authentication (Face ID, Touch ID, etc.)
+export const webauthnCredentials = pgTable("webauthn_credentials", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  credentialId: text("credential_id").notNull().unique(), // Base64 encoded credential ID
+  publicKey: text("public_key").notNull(), // Base64 encoded public key
+  counter: integer("counter").notNull().default(0), // For replay attack prevention
+  deviceType: text("device_type"), // "platform" or "cross-platform"
+  transports: text("transports"), // JSON array of transport types
+  deviceName: text("device_name"), // User-friendly name like "iPhone 15"
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -209,6 +223,14 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   schedules: many(schedules),
   userSkillRoles: many(userSkillRoles),
   availability: many(employeeAvailability),
+  webauthnCredentials: many(webauthnCredentials),
+}));
+
+export const webauthnCredentialsRelations = relations(webauthnCredentials, ({ one }) => ({
+  user: one(users, {
+    fields: [webauthnCredentials.userId],
+    references: [users.id],
+  }),
 }));
 
 export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
@@ -323,6 +345,11 @@ export const insertEmployeeAvailabilitySchema = createInsertSchema(employeeAvail
   createdAt: true,
 });
 
+export const insertWebauthnCredentialSchema = createInsertSchema(webauthnCredentials).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
@@ -357,6 +384,9 @@ export type InsertLocationOperatingHours = z.infer<typeof insertLocationOperatin
 export type EmployeeAvailability = typeof employeeAvailability.$inferSelect;
 export type InsertEmployeeAvailability = z.infer<typeof insertEmployeeAvailabilitySchema>;
 
+export type WebauthnCredential = typeof webauthnCredentials.$inferSelect;
+export type InsertWebauthnCredential = z.infer<typeof insertWebauthnCredentialSchema>;
+
 // Auth types
 export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
 export type SubscriptionStatus = "active" | "trial" | "suspended" | "cancelled";
@@ -380,6 +410,13 @@ export const employeeLoginSchema = z.object({
   pin: z.string().length(4, "PIN must be 4 digits"),
 });
 
+// Employee password login uses company code + username + password
+export const employeePasswordLoginSchema = z.object({
+  companyCode: z.string().min(1, "Company code is required"),
+  username: z.string().min(1, "Username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
 // Super admin login uses username + password
 export const superAdminLoginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -388,4 +425,5 @@ export const superAdminLoginSchema = z.object({
 
 export type AdminLoginRequest = z.infer<typeof adminLoginSchema>;
 export type EmployeeLoginRequest = z.infer<typeof employeeLoginSchema>;
+export type EmployeePasswordLoginRequest = z.infer<typeof employeePasswordLoginSchema>;
 export type SuperAdminLoginRequest = z.infer<typeof superAdminLoginSchema>;

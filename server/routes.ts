@@ -6,8 +6,39 @@ import {
   hashPassword, verifyPassword, hashPin, verifyPin, generatePin,
   requireAuth, requireRole, getSafeUser 
 } from "./auth";
-import { adminLoginSchema, employeeLoginSchema, superAdminLoginSchema } from "@shared/schema";
+import { adminLoginSchema, employeeLoginSchema, employeePasswordLoginSchema, superAdminLoginSchema } from "@shared/schema";
 import { z } from "zod";
+import {
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+} from "@simplewebauthn/server";
+import type { AuthenticatorTransportFuture } from "@simplewebauthn/types";
+
+// WebAuthn configuration
+const RP_NAME = "PunchPlex";
+const RP_ID = process.env.REPL_SLUG ? `${process.env.REPL_SLUG}.${process.env.REPL_OWNER?.toLowerCase()}.repl.co` : "localhost";
+const RP_ORIGIN = process.env.REPLIT_DEV_DOMAIN 
+  ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+  : `http://localhost:5000`;
+
+// In-memory storage for WebAuthn challenges (expires after 5 minutes)
+const webauthnChallenges = new Map<string, { challenge: string; expires: number }>();
+
+function storeChallenge(key: string, challenge: string) {
+  webauthnChallenges.set(key, { challenge, expires: Date.now() + 5 * 60 * 1000 });
+}
+
+function getAndDeleteChallenge(key: string): string | undefined {
+  const data = webauthnChallenges.get(key);
+  if (!data || data.expires < Date.now()) {
+    webauthnChallenges.delete(key);
+    return undefined;
+  }
+  webauthnChallenges.delete(key);
+  return data.challenge;
+}
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
@@ -179,6 +210,327 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid request data" });
       }
       res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  // Employee password login (company code + username + password)
+  app.post("/api/auth/login/employee-password", async (req, res) => {
+    try {
+      const data = employeePasswordLoginSchema.parse(req.body);
+      
+      // Find tenant by company code
+      const tenant = await storage.getTenantByCompanyCode(data.companyCode);
+      if (!tenant) {
+        return res.status(401).json({ error: "Invalid company code, username or password. Please try again." });
+      }
+
+      // Find user by tenant and username
+      const user = await storage.getUserByTenantAndUsername(tenant.id, data.username);
+      
+      if (!user || !user.passwordHash) {
+        return res.status(401).json({ error: "Invalid company code, username or password. Please try again." });
+      }
+
+      const passwordValid = await verifyPassword(data.password, user.passwordHash);
+      if (!passwordValid) {
+        return res.status(401).json({ error: "Invalid company code, username or password. Please try again." });
+      }
+
+      if (!user.isActive) {
+        return res.status(403).json({ error: "Account is inactive" });
+      }
+
+      req.session.userId = user.id;
+      req.session.role = user.role;
+      req.session.tenantId = user.tenantId;
+
+      res.json({ user: getSafeUser(user), tenant });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data" });
+      }
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  // Check available auth methods for an employee
+  app.post("/api/auth/check-methods", async (req, res) => {
+    try {
+      const { companyCode, username } = req.body;
+      
+      if (!companyCode || !username) {
+        return res.status(400).json({ error: "Company code and username are required" });
+      }
+      
+      const tenant = await storage.getTenantByCompanyCode(companyCode);
+      if (!tenant) {
+        // Return generic response to avoid leaking tenant existence
+        return res.json({ hasPin: false, hasPassword: false, hasWebauthn: false });
+      }
+
+      const user = await storage.getUserByTenantAndUsername(tenant.id, username);
+      if (!user) {
+        return res.json({ hasPin: false, hasPassword: false, hasWebauthn: false });
+      }
+
+      const hasWebauthn = await storage.hasUserWebauthnCredentials(user.id);
+
+      res.json({
+        hasPin: !!user.pinHash,
+        hasPassword: !!user.passwordHash,
+        hasWebauthn,
+        userId: user.id, // Needed for WebAuthn authentication
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to check auth methods" });
+    }
+  });
+
+  // ==================== WebAuthn Registration ====================
+
+  // Begin WebAuthn registration (requires authenticated user)
+  app.post("/api/auth/webauthn/register/begin", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Get existing credentials to exclude
+      const existingCredentials = await storage.getWebauthnCredentialsByUser(user.id);
+
+      const options = await generateRegistrationOptions({
+        rpName: RP_NAME,
+        rpID: RP_ID,
+        userID: new TextEncoder().encode(user.id),
+        userName: user.username,
+        userDisplayName: user.fullName,
+        attestationType: "none",
+        excludeCredentials: existingCredentials.map(cred => ({
+          id: cred.credentialId,
+          type: "public-key" as const,
+          transports: cred.transports ? JSON.parse(cred.transports) as AuthenticatorTransportFuture[] : undefined,
+        })),
+        authenticatorSelection: {
+          authenticatorAttachment: "platform", // Use platform authenticators (Face ID, Touch ID)
+          userVerification: "required",
+          residentKey: "preferred",
+        },
+      });
+
+      // Store challenge for verification
+      storeChallenge(`reg:${user.id}`, options.challenge);
+
+      res.json(options);
+    } catch (error) {
+      console.error("WebAuthn registration begin error:", error);
+      res.status(500).json({ error: "Failed to start registration" });
+    }
+  });
+
+  // Complete WebAuthn registration
+  app.post("/api/auth/webauthn/register/finish", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const { credential, deviceName } = req.body;
+      if (!credential) {
+        return res.status(400).json({ error: "Credential response required" });
+      }
+
+      const expectedChallenge = getAndDeleteChallenge(`reg:${user.id}`);
+      if (!expectedChallenge) {
+        return res.status(400).json({ error: "Registration session expired. Please try again." });
+      }
+
+      const verification = await verifyRegistrationResponse({
+        response: credential,
+        expectedChallenge,
+        expectedOrigin: RP_ORIGIN,
+        expectedRPID: RP_ID,
+      });
+
+      if (!verification.verified || !verification.registrationInfo) {
+        return res.status(400).json({ error: "Verification failed" });
+      }
+
+      const { credential: regCredential, credentialDeviceType } = verification.registrationInfo;
+
+      // Store the credential
+      await storage.createWebauthnCredential({
+        userId: user.id,
+        credentialId: regCredential.id,
+        publicKey: Buffer.from(regCredential.publicKey).toString("base64"),
+        counter: regCredential.counter,
+        deviceType: credentialDeviceType,
+        transports: credential.response.transports ? JSON.stringify(credential.response.transports) : null,
+        deviceName: deviceName || "Unknown Device",
+      });
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("WebAuthn registration finish error:", error);
+      res.status(500).json({ error: "Failed to complete registration" });
+    }
+  });
+
+  // ==================== WebAuthn Authentication ====================
+
+  // Begin WebAuthn authentication (public - before login)
+  app.post("/api/auth/webauthn/authenticate/begin", async (req, res) => {
+    try {
+      const { companyCode, username, userId } = req.body;
+      
+      let user;
+      if (userId) {
+        user = await storage.getUser(userId);
+      } else if (companyCode && username) {
+        const tenant = await storage.getTenantByCompanyCode(companyCode);
+        if (tenant) {
+          user = await storage.getUserByTenantAndUsername(tenant.id, username);
+        }
+      }
+
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const credentials = await storage.getWebauthnCredentialsByUser(user.id);
+      if (credentials.length === 0) {
+        return res.status(400).json({ error: "No biometric credentials registered" });
+      }
+
+      const options = await generateAuthenticationOptions({
+        rpID: RP_ID,
+        allowCredentials: credentials.map(cred => ({
+          id: cred.credentialId,
+          type: "public-key" as const,
+          transports: cred.transports ? JSON.parse(cred.transports) as AuthenticatorTransportFuture[] : undefined,
+        })),
+        userVerification: "required",
+      });
+
+      // Store challenge for verification
+      storeChallenge(`auth:${user.id}`, options.challenge);
+
+      res.json({ ...options, userId: user.id });
+    } catch (error) {
+      console.error("WebAuthn auth begin error:", error);
+      res.status(500).json({ error: "Failed to start authentication" });
+    }
+  });
+
+  // Complete WebAuthn authentication
+  app.post("/api/auth/webauthn/authenticate/finish", async (req, res) => {
+    try {
+      const { credential, userId, companyCode } = req.body;
+      
+      if (!credential || !userId) {
+        return res.status(400).json({ error: "Credential and userId required" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const expectedChallenge = getAndDeleteChallenge(`auth:${user.id}`);
+      if (!expectedChallenge) {
+        return res.status(400).json({ error: "Authentication session expired. Please try again." });
+      }
+
+      // Find the credential
+      const storedCredential = await storage.getWebauthnCredentialByCredentialId(credential.id);
+      if (!storedCredential || storedCredential.userId !== user.id) {
+        return res.status(401).json({ error: "Invalid credential" });
+      }
+
+      const verification = await verifyAuthenticationResponse({
+        response: credential,
+        expectedChallenge,
+        expectedOrigin: RP_ORIGIN,
+        expectedRPID: RP_ID,
+        credential: {
+          id: storedCredential.credentialId,
+          publicKey: Buffer.from(storedCredential.publicKey, "base64"),
+          counter: storedCredential.counter,
+          transports: storedCredential.transports ? JSON.parse(storedCredential.transports) : undefined,
+        },
+      });
+
+      if (!verification.verified) {
+        return res.status(401).json({ error: "Authentication failed" });
+      }
+
+      // Update counter
+      await storage.updateWebauthnCredentialCounter(storedCredential.id, verification.authenticationInfo.newCounter);
+
+      if (!user.isActive) {
+        return res.status(403).json({ error: "Account is inactive" });
+      }
+
+      // Get tenant info
+      let tenant = null;
+      if (user.tenantId) {
+        tenant = await storage.getTenant(user.tenantId);
+      }
+
+      req.session.userId = user.id;
+      req.session.role = user.role;
+      req.session.tenantId = user.tenantId;
+
+      res.json({ user: getSafeUser(user), tenant });
+    } catch (error) {
+      console.error("WebAuthn auth finish error:", error);
+      res.status(500).json({ error: "Authentication failed" });
+    }
+  });
+
+  // Get user's WebAuthn credentials (for management)
+  app.get("/api/auth/webauthn/credentials", requireAuth, async (req, res) => {
+    try {
+      const credentials = await storage.getWebauthnCredentialsByUser(req.session.userId!);
+      res.json(credentials.map(c => ({
+        id: c.id,
+        deviceName: c.deviceName,
+        deviceType: c.deviceType,
+        lastUsedAt: c.lastUsedAt,
+        createdAt: c.createdAt,
+      })));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch credentials" });
+    }
+  });
+
+  // Delete a WebAuthn credential
+  app.delete("/api/auth/webauthn/credentials/:id", requireAuth, async (req, res) => {
+    try {
+      const credential = await storage.getWebauthnCredentialByCredentialId(req.params.id);
+      if (!credential) {
+        // Try by database ID
+        const creds = await storage.getWebauthnCredentialsByUser(req.session.userId!);
+        const found = creds.find(c => c.id === req.params.id);
+        if (!found) {
+          return res.status(404).json({ error: "Credential not found" });
+        }
+        if (found.userId !== req.session.userId) {
+          return res.status(403).json({ error: "Cannot delete another user's credential" });
+        }
+        await storage.deleteWebauthnCredential(found.id);
+        return res.json({ success: true });
+      }
+      
+      if (credential.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Cannot delete another user's credential" });
+      }
+
+      await storage.deleteWebauthnCredential(credential.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete credential" });
     }
   });
 
