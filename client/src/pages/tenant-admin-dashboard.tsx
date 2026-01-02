@@ -168,9 +168,15 @@ export default function TenantAdminDashboard() {
               <MapPin className="h-4 w-4 mr-2" />
               Locations
             </Button>
-            <Dialog open={isDialogOpen} onOpenChange={handleCloseDialog}>
+            <Dialog open={isDialogOpen} onOpenChange={(open) => {
+              if (open) {
+                setIsDialogOpen(true);
+              } else {
+                handleCloseDialog();
+              }
+            }}>
               <DialogTrigger asChild>
-                <Button onClick={() => setIsDialogOpen(true)} data-testid="button-add-employee">
+                <Button className="touch-manipulation" data-testid="button-add-employee">
                   <Plus className="h-4 w-4 mr-2" />
                   Add Employee
                 </Button>
