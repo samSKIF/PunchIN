@@ -161,6 +161,12 @@ export default function EmployeeProfilePage() {
     enabled: !!id,
   });
 
+  const { data: skillRoles } = useQuery<SkillRole[]>({
+    queryKey: ["/api/skill-roles"],
+  });
+
+  const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
+
   const editForm = useForm<EditEmployeeForm>({
     resolver: zodResolver(editEmployeeSchema),
     defaultValues: {
@@ -199,8 +205,12 @@ export default function EmployeeProfilePage() {
         identityDocumentUrl: employee.identityDocumentUrl || "",
         managerViewScope: (employee.managerViewScope || "OWN_TEAM") as "OWN_TEAM" | "ALL_EMPLOYEES",
       });
+      // Initialize selected skill roles
+      if (employeeSkillRoles) {
+        setSelectedEmployeeSkillRoles(employeeSkillRoles.map(r => r.id));
+      }
     }
-  }, [employee, isEditDialogOpen]);
+  }, [employee, isEditDialogOpen, employeeSkillRoles]);
 
   const updateEmployeeMutation = useMutation({
     mutationFn: async (data: EditEmployeeForm & { id: string }) => {
@@ -877,18 +887,29 @@ export default function EmployeeProfilePage() {
             <Form {...editForm}>
               <form
                 onSubmit={editForm.handleSubmit((data) => {
+                  // Validate skills: employees (non-managers) must have at least 1 skill if skills exist
+                  if (data.role !== "manager" && skillRoles && skillRoles.length > 0 && selectedEmployeeSkillRoles.length === 0) {
+                    toast({
+                      title: "Skills Required",
+                      description: "Employees must have at least one skill assigned.",
+                      variant: "destructive",
+                    });
+                    setEditFormTab("skills");
+                    return;
+                  }
                   const mergedData = {
                     ...data,
                     id: employee.id,
                     profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
                     identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
+                    skillRoleIds: selectedEmployeeSkillRoles,
                   };
                   updateEmployeeMutation.mutate(mergedData);
                 })}
                 className="space-y-4"
               >
                 <Tabs value={editFormTab} onValueChange={setEditFormTab} className="w-full">
-                  <TabsList className="grid w-full grid-cols-3 mb-4">
+                  <TabsList className="grid w-full grid-cols-4 mb-4">
                     <TabsTrigger value="role" data-testid="tab-role">
                       <Briefcase className="h-4 w-4 mr-2" />
                       Role
@@ -896,6 +917,10 @@ export default function EmployeeProfilePage() {
                     <TabsTrigger value="personal" data-testid="tab-personal">
                       <User className="h-4 w-4 mr-2" />
                       Personal
+                    </TabsTrigger>
+                    <TabsTrigger value="skills" data-testid="tab-skills">
+                      <Tag className="h-4 w-4 mr-2" />
+                      Skills
                     </TabsTrigger>
                     <TabsTrigger value="documents" data-testid="tab-documents">
                       <FileText className="h-4 w-4 mr-2" />
@@ -1118,6 +1143,54 @@ export default function EmployeeProfilePage() {
                         </FormItem>
                       )}
                     />
+                  </TabsContent>
+
+                  <TabsContent value="skills" className="space-y-4 mt-0">
+                    {skillRoles && skillRoles.length > 0 ? (
+                      <div>
+                        <FormLabel>Skill Roles</FormLabel>
+                        <FormDescription>
+                          {watchedEditRole === "manager" 
+                            ? "Optionally assign skills to this manager" 
+                            : "Assign at least one skill to this employee (required for scheduling)"}
+                        </FormDescription>
+                        <div className="flex flex-wrap gap-2 mt-3">
+                          {skillRoles.map((role) => {
+                            const isSelected = selectedEmployeeSkillRoles.includes(role.id);
+                            return (
+                              <Badge
+                                key={role.id}
+                                variant={isSelected ? "default" : "outline"}
+                                className="cursor-pointer toggle-elevate"
+                                style={isSelected ? { backgroundColor: role.color || "#6366f1" } : undefined}
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setSelectedEmployeeSkillRoles(prev => prev.filter(id => id !== role.id));
+                                  } else {
+                                    setSelectedEmployeeSkillRoles(prev => [...prev, role.id]);
+                                  }
+                                }}
+                                data-testid={`badge-skill-role-${role.id}`}
+                              >
+                                <Tag className="h-3 w-3 mr-1" />
+                                {role.name}
+                              </Badge>
+                            );
+                          })}
+                        </div>
+                        {watchedEditRole !== "manager" && selectedEmployeeSkillRoles.length === 0 && (
+                          <p className="text-sm text-destructive mt-2">
+                            Employees must have at least one skill assigned
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-center py-8 text-muted-foreground">
+                        <Tag className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                        <p className="font-medium">No skills configured</p>
+                        <p className="text-sm">Create skill roles in Settings to assign them to employees</p>
+                      </div>
+                    )}
                   </TabsContent>
 
                   <TabsContent value="documents" className="space-y-4 mt-0">

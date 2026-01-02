@@ -450,7 +450,7 @@ export default function TenantAdminDashboard() {
 
     return (
       <Tabs value={editFormTab} onValueChange={setEditFormTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 mb-4">
+        <TabsList className="grid w-full grid-cols-4 mb-4">
           <TabsTrigger value="role" data-testid="tab-role">
             <UserCog className="h-4 w-4 mr-2" />
             Role
@@ -458,6 +458,10 @@ export default function TenantAdminDashboard() {
           <TabsTrigger value="personal" data-testid="tab-personal">
             <Users className="h-4 w-4 mr-2" />
             Personal
+          </TabsTrigger>
+          <TabsTrigger value="skills" data-testid="tab-skills">
+            <Tag className="h-4 w-4 mr-2" />
+            Skills
           </TabsTrigger>
           <TabsTrigger value="documents" data-testid="tab-documents">
             <FileText className="h-4 w-4 mr-2" />
@@ -593,37 +597,7 @@ export default function TenantAdminDashboard() {
             )}
           />
 
-          {isEdit && skillRoles && skillRoles.length > 0 && (
-            <div>
-              <FormLabel>Skill Roles</FormLabel>
-              <FormDescription>Assign skills used for scheduling</FormDescription>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {skillRoles.map((role) => {
-                  const isSelected = selectedEmployeeSkillRoles.includes(role.id);
-                  return (
-                    <Badge
-                      key={role.id}
-                      variant={isSelected ? "default" : "outline"}
-                      className="cursor-pointer toggle-elevate"
-                      style={isSelected ? { backgroundColor: role.color || "#6366f1" } : undefined}
-                      onClick={() => {
-                        if (isSelected) {
-                          setSelectedEmployeeSkillRoles(prev => prev.filter(id => id !== role.id));
-                        } else {
-                          setSelectedEmployeeSkillRoles(prev => [...prev, role.id]);
-                        }
-                      }}
-                      data-testid={`badge-skill-role-${role.id}`}
-                    >
-                      <Tag className="h-3 w-3 mr-1" />
-                      {role.name}
-                    </Badge>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </TabsContent>
+          </TabsContent>
 
         <TabsContent value="personal" className="space-y-4 mt-0">
           <FormField
@@ -720,6 +694,54 @@ export default function TenantAdminDashboard() {
               </FormItem>
             )}
           />
+        </TabsContent>
+
+        <TabsContent value="skills" className="space-y-4 mt-0">
+          {skillRoles && skillRoles.length > 0 ? (
+            <div>
+              <FormLabel>Skill Roles</FormLabel>
+              <FormDescription>
+                {isManager 
+                  ? "Optionally assign skills to this manager" 
+                  : "Assign at least one skill to this employee (required for scheduling)"}
+              </FormDescription>
+              <div className="flex flex-wrap gap-2 mt-3">
+                {skillRoles.map((role) => {
+                  const isSelected = selectedEmployeeSkillRoles.includes(role.id);
+                  return (
+                    <Badge
+                      key={role.id}
+                      variant={isSelected ? "default" : "outline"}
+                      className="cursor-pointer toggle-elevate"
+                      style={isSelected ? { backgroundColor: role.color || "#6366f1" } : undefined}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedEmployeeSkillRoles(prev => prev.filter(id => id !== role.id));
+                        } else {
+                          setSelectedEmployeeSkillRoles(prev => [...prev, role.id]);
+                        }
+                      }}
+                      data-testid={`badge-skill-role-${role.id}`}
+                    >
+                      <Tag className="h-3 w-3 mr-1" />
+                      {role.name}
+                    </Badge>
+                  );
+                })}
+              </div>
+              {!isManager && selectedEmployeeSkillRoles.length === 0 && (
+                <p className="text-sm text-destructive mt-2">
+                  Employees must have at least one skill assigned
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <Tag className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p className="font-medium">No skills configured</p>
+              <p className="text-sm">Create skill roles in Settings to assign them to employees</p>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="documents" className="space-y-4 mt-0">
@@ -1392,6 +1414,16 @@ export default function TenantAdminDashboard() {
               <form
                 onSubmit={editForm.handleSubmit((data) => {
                   if (selectedEmployee) {
+                    // Validate skills: employees (non-managers) must have at least 1 skill if skills exist
+                    if (data.role !== "manager" && skillRoles && skillRoles.length > 0 && selectedEmployeeSkillRoles.length === 0) {
+                      toast({
+                        title: "Skills Required",
+                        description: "Employees must have at least one skill assigned.",
+                        variant: "destructive",
+                      });
+                      setEditFormTab("skills");
+                      return;
+                    }
                     // Merge in any newly uploaded files that might have been overwritten by form reset
                     const mergedData = {
                       ...data,
