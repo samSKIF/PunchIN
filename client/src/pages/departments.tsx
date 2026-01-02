@@ -228,14 +228,17 @@ export default function DepartmentsPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Department Manager (Optional)</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || ""}>
+                        <Select 
+                          onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
+                          value={field.value || "none"}
+                        >
                           <FormControl>
                             <SelectTrigger data-testid="select-manager">
                               <SelectValue placeholder="Select a manager" />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="">No Manager</SelectItem>
+                            <SelectItem value="none">No Manager</SelectItem>
                             {employees?.map((emp) => (
                               <SelectItem key={emp.id} value={emp.id}>
                                 {emp.fullName} {emp.jobTitle ? `(${emp.jobTitle})` : ""}
