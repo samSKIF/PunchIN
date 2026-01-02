@@ -159,6 +159,18 @@ export default function SchedulerPage() {
 
   const watchedStartTime = useWatch({ control: form.control, name: "startTime" });
   const watchedEndTime = useWatch({ control: form.control, name: "endTime" });
+  const watchedUserId = useWatch({ control: form.control, name: "userId" });
+
+  const filteredSkillRolesForModal = useMemo(() => {
+    if (!watchedUserId || watchedUserId === "__unassigned__") {
+      return skillRoles || [];
+    }
+    const selectedEmployee = employeesWithSkills?.find(e => e.id === watchedUserId);
+    if (!selectedEmployee || !selectedEmployee.skillRoleIds || selectedEmployee.skillRoleIds.length === 0) {
+      return skillRoles || [];
+    }
+    return (skillRoles || []).filter(role => selectedEmployee.skillRoleIds.includes(role.id));
+  }, [watchedUserId, employeesWithSkills, skillRoles]);
 
   const createShiftMutation = useMutation({
     mutationFn: async (data: ShiftFormData & { locationId: string; date: Date }) => {
@@ -832,7 +844,7 @@ export default function SchedulerPage() {
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="__none__">No specific role</SelectItem>
-                        {skillRoles?.map(role => (
+                        {filteredSkillRolesForModal.map(role => (
                           <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>
                         ))}
                       </SelectContent>
