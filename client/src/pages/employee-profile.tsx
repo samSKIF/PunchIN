@@ -128,6 +128,7 @@ export default function EmployeeProfilePage() {
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
   const [copiedCredential, setCopiedCredential] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
+  const [editFormTab, setEditFormTab] = useState<string>("role");
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -261,6 +262,7 @@ export default function EmployeeProfilePage() {
     setRegeneratedPin(null);
     setCopiedCredential(false);
     setUploadedFiles({});
+    setEditFormTab("role");
     editForm.reset();
   };
 
@@ -885,211 +887,315 @@ export default function EmployeeProfilePage() {
                 })}
                 className="space-y-4"
               >
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={editForm.control}
-                    name="fullName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Full Name</FormLabel>
-                        <FormControl>
-                          <Input {...field} data-testid="input-edit-fullname" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={editForm.control}
-                    name="username"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Username</FormLabel>
-                        <FormControl>
-                          <Input {...field} data-testid="input-edit-username" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
+                <Tabs value={editFormTab} onValueChange={setEditFormTab} className="w-full">
+                  <TabsList className="grid w-full grid-cols-3 mb-4">
+                    <TabsTrigger value="role" data-testid="tab-role">
+                      <Briefcase className="h-4 w-4 mr-2" />
+                      Role
+                    </TabsTrigger>
+                    <TabsTrigger value="personal" data-testid="tab-personal">
+                      <User className="h-4 w-4 mr-2" />
+                      Personal
+                    </TabsTrigger>
+                    <TabsTrigger value="documents" data-testid="tab-documents">
+                      <FileText className="h-4 w-4 mr-2" />
+                      Documents
+                    </TabsTrigger>
+                  </TabsList>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={editForm.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Email
-                          {watchedEditRole === "manager" && <span className="text-destructive ml-1">*</span>}
-                        </FormLabel>
-                        <FormControl>
-                          <Input type="email" {...field} data-testid="input-edit-email" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={editForm.control}
-                    name="phone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Phone</FormLabel>
-                        <FormControl>
-                          <Input {...field} data-testid="input-edit-phone" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
+                  <TabsContent value="role" className="space-y-4 mt-0">
+                    <FormField
+                      control={editForm.control}
+                      name="role"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>System Role</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger data-testid="select-edit-role">
+                                <SelectValue placeholder="Select role" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="employee">Employee</SelectItem>
+                              <SelectItem value="manager">Manager</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            Managers can view and manage employees
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
 
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={editForm.control}
-                    name="role"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Role</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value}>
+                    {watchedEditRole === "manager" && (
+                      <FormField
+                        control={editForm.control}
+                        name="managerViewScope"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Manager View Scope</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
+                              <FormControl>
+                                <SelectTrigger data-testid="select-edit-viewscope">
+                                  <SelectValue placeholder="Select scope" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
+                                <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FormDescription>
+                              Controls which employees this manager can view
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    <FormField
+                      control={editForm.control}
+                      name="departmentId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Department</FormLabel>
+                          <Select onValueChange={(val) => field.onChange(val === "none" ? "" : val)} value={field.value || "none"}>
+                            <FormControl>
+                              <SelectTrigger data-testid="select-edit-department">
+                                <SelectValue placeholder="Select department" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="none">No Department</SelectItem>
+                              {departments?.map((dept) => (
+                                <SelectItem key={dept.id} value={dept.id}>
+                                  {dept.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="jobTitle"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Job Title</FormLabel>
                           <FormControl>
-                            <SelectTrigger data-testid="select-edit-role">
-                              <SelectValue placeholder="Select role" />
-                            </SelectTrigger>
+                            <Input placeholder="e.g., Software Engineer" {...field} data-testid="input-edit-jobtitle" />
                           </FormControl>
-                          <SelectContent>
-                            <SelectItem value="employee">Employee</SelectItem>
-                            <SelectItem value="manager">Manager</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={editForm.control}
-                    name="departmentId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Department</FormLabel>
-                        <Select onValueChange={(val) => field.onChange(val === "none" ? "" : val)} value={field.value || "none"}>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="hiringDate"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Hiring Date</FormLabel>
                           <FormControl>
-                            <SelectTrigger data-testid="select-edit-department">
-                              <SelectValue placeholder="Select department" />
-                            </SelectTrigger>
+                            <div className="relative">
+                              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                              <Input 
+                                type="date" 
+                                className="pl-10"
+                                {...field} 
+                                data-testid="input-edit-hiringdate" 
+                              />
+                            </div>
                           </FormControl>
-                          <SelectContent>
-                            <SelectItem value="none">No Department</SelectItem>
-                            {departments?.map((dept) => (
-                              <SelectItem key={dept.id} value={dept.id}>
-                                {dept.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </TabsContent>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={editForm.control}
-                    name="jobTitle"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Job Title</FormLabel>
-                        <FormControl>
-                          <Input {...field} data-testid="input-edit-jobtitle" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={editForm.control}
-                    name="hiringDate"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Hiring Date</FormLabel>
-                        <FormControl>
-                          <Input type="date" {...field} data-testid="input-edit-hiringdate" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {watchedEditRole === "manager" && (
-                  <FormField
-                    control={editForm.control}
-                    name="managerViewScope"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Manager View Scope</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || "OWN_TEAM"}>
+                  <TabsContent value="personal" className="space-y-4 mt-0">
+                    <FormField
+                      control={editForm.control}
+                      name="fullName"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Full Name</FormLabel>
                           <FormControl>
-                            <SelectTrigger data-testid="select-edit-viewscope">
-                              <SelectValue placeholder="Select scope" />
-                            </SelectTrigger>
+                            <Input placeholder="John Smith" {...field} data-testid="input-edit-fullname" />
                           </FormControl>
-                          <SelectContent>
-                            <SelectItem value="OWN_TEAM">Own Team Only</SelectItem>
-                            <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormDescription>
-                          Controls which employees this manager can view
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
 
-                <FormField
-                  control={editForm.control}
-                  name="profilePictureUrl"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Profile Picture</FormLabel>
-                      <FormControl>
-                        <div className="flex items-center gap-2">
-                          {(uploadedFiles.profilePictureUrl || field.value) && (
-                            <Avatar className="h-10 w-10">
-                              <AvatarImage src={uploadedFiles.profilePictureUrl || field.value} />
-                              <AvatarFallback>
-                                {employee.fullName.charAt(0)}
-                              </AvatarFallback>
-                            </Avatar>
+                    <FormField
+                      control={editForm.control}
+                      name="username"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Username</FormLabel>
+                          <FormControl>
+                            <Input placeholder="jsmith" {...field} data-testid="input-edit-username" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="email"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            Email {watchedEditRole === "manager" ? "(Required)" : "(Optional)"}
+                          </FormLabel>
+                          <FormControl>
+                            <Input type="email" placeholder="john@example.com" {...field} data-testid="input-edit-email" />
+                          </FormControl>
+                          {watchedEditRole === "manager" && (
+                            <FormDescription>Email is required for manager login</FormDescription>
                           )}
-                          <label className="flex-1">
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) handleFileUpload(file, "profilePictureUrl");
-                              }}
-                            />
-                            <Button type="button" variant="outline" className="w-full" asChild>
-                              <span>
-                                <Upload className="h-4 w-4 mr-2" />
-                                {field.value ? "Change Photo" : "Upload Photo"}
-                              </span>
-                            </Button>
-                          </label>
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="phone"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Phone (Optional)</FormLabel>
+                          <FormControl>
+                            <Input placeholder="+1 555 123 4567" {...field} data-testid="input-edit-phone" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="profilePictureUrl"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Profile Picture</FormLabel>
+                          <FormControl>
+                            <div className="flex items-center gap-3">
+                              {(uploadedFiles.profilePictureUrl || field.value) && (
+                                <Avatar className="h-12 w-12">
+                                  <AvatarImage src={uploadedFiles.profilePictureUrl || field.value} />
+                                  <AvatarFallback>{employee.fullName.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                              )}
+                              <label className="flex-1">
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleFileUpload(file, "profilePictureUrl");
+                                  }}
+                                />
+                                <Button type="button" variant="outline" className="w-full" asChild>
+                                  <span>
+                                    <Upload className="h-4 w-4 mr-2" />
+                                    {field.value ? "Change Picture" : "Upload Picture"}
+                                  </span>
+                                </Button>
+                              </label>
+                            </div>
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </TabsContent>
+
+                  <TabsContent value="documents" className="space-y-4 mt-0">
+                    <FormField
+                      control={editForm.control}
+                      name="identityDocumentType"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Document Type</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value || ""}>
+                            <FormControl>
+                              <SelectTrigger data-testid="select-edit-id-type">
+                                <SelectValue placeholder="Select document type" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="PASSPORT">Passport</SelectItem>
+                              <SelectItem value="NATIONAL_ID">National ID</SelectItem>
+                              <SelectItem value="OTHER">Other</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="identityDocumentNumber"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Document Number</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Enter document number" {...field} data-testid="input-edit-id-number" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="identityDocumentUrl"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>ID Document Scan</FormLabel>
+                          <FormControl>
+                            <div className="flex items-center gap-3">
+                              {(uploadedFiles.identityDocumentUrl || field.value) && (
+                                <span className="text-sm text-muted-foreground truncate max-w-[150px]">
+                                  Document uploaded
+                                </span>
+                              )}
+                              <label className="flex-1">
+                                <input
+                                  type="file"
+                                  accept="image/*,.pdf"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleFileUpload(file, "identityDocumentUrl");
+                                  }}
+                                />
+                                <Button type="button" variant="outline" className="w-full" asChild>
+                                  <span>
+                                    <Upload className="h-4 w-4 mr-2" />
+                                    {field.value ? "Change Document" : "Upload Scan"}
+                                  </span>
+                                </Button>
+                              </label>
+                            </div>
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </TabsContent>
+                </Tabs>
 
                 {employee.role === "employee" && (
                   <div className="pt-2 border-t">
