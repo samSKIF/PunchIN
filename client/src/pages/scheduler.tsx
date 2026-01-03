@@ -403,6 +403,8 @@ export default function SchedulerPage() {
     
     const eligible = new Set<string>();
     const shiftSkillRoleId = activeShiftDragData.skillRoleId;
+    const shiftStartTime = activeShiftDragData.startTime;
+    const shiftEndTime = activeShiftDragData.endTime;
     const shiftDate = new Date(activeShiftDragData.shift.startTime);
     
     const skillsMap = new Map<string, string[]>();
@@ -411,6 +413,15 @@ export default function SchedulerPage() {
         skillsMap.set(emp.id, emp.skillRoleIds || []);
       }
     }
+    
+    const toMinutes = (time: string) => {
+      const [h, m] = time.split(":").map(Number);
+      return h * 60 + m;
+    };
+    
+    const shiftStart = toMinutes(shiftStartTime);
+    const shiftEnd = toMinutes(shiftEndTime);
+    const shiftIsOvernight = shiftEnd < shiftStart;
     
     for (const emp of employees) {
       const empSkills = skillsMap.get(emp.id) || [];
@@ -421,7 +432,51 @@ export default function SchedulerPage() {
         }
       }
       
-      if (isEmployeeAvailableOnDate(emp.id, shiftDate)) {
+      if (!availabilityData?.employeeAvailability) {
+        eligible.add(emp.id);
+        continue;
+      }
+      
+      const availability = availabilityData.employeeAvailability[emp.id];
+      if (!availability || availability.length === 0) {
+        eligible.add(emp.id);
+        continue;
+      }
+      
+      const dayIndex = (getDay(shiftDate) + 6) % 7;
+      const dayName = DAYS_OF_WEEK[dayIndex];
+      const dayAvail = availability.find(a => a.dayOfWeek === dayName);
+      
+      if (!dayAvail || !dayAvail.isAvailable) {
+        continue;
+      }
+      
+      if (!dayAvail.startTime || !dayAvail.endTime) {
+        eligible.add(emp.id);
+        continue;
+      }
+      
+      const availStart = toMinutes(dayAvail.startTime);
+      const availEnd = toMinutes(dayAvail.endTime);
+      const availIsOvernight = availEnd < availStart;
+      
+      let isEligible = false;
+      
+      if (!shiftIsOvernight) {
+        if (!availIsOvernight) {
+          isEligible = shiftStart >= availStart && shiftEnd <= availEnd;
+        } else {
+          isEligible = shiftStart >= availStart || shiftEnd <= availEnd;
+        }
+      } else {
+        if (availIsOvernight) {
+          isEligible = shiftStart >= availStart && shiftEnd <= availEnd;
+        } else {
+          isEligible = shiftStart >= availStart && shiftStart <= availEnd;
+        }
+      }
+      
+      if (isEligible) {
         eligible.add(emp.id);
       }
     }
