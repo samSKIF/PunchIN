@@ -8,7 +8,7 @@ import { format, formatDistanceToNow, differenceInMinutes, differenceInHours } f
 import { 
   ArrowLeft, Clock, MapPin, Building, Calendar, Mail, Phone, 
   User, Briefcase, DollarSign, Timer, Coffee, LogIn, LogOut,
-  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check, Tag, CalendarClock, Save
+  FileText, BadgeCheck, TrendingUp, Settings, Pencil, Upload, RefreshCw, Copy, Check, Tag, CalendarClock, Save, Banknote
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -688,7 +688,7 @@ export default function EmployeeProfilePage() {
                     <div className="pt-2 border-t grid grid-cols-2 gap-4">
                       {employee.hourlyRate && (
                         <div className="flex items-center gap-2">
-                          <DollarSign className="h-4 w-4 text-muted-foreground" />
+                          <Banknote className="h-4 w-4 text-muted-foreground" />
                           <span>{tenantSettings?.currency || "USD"} {employee.hourlyRate.toFixed(2)}/hr</span>
                         </div>
                       )}
