@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Settings as SettingsIcon, Users, Shield, Save } from "lucide-react";
+import { Settings as SettingsIcon, Users, Shield, Save, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -13,6 +14,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 
 interface TenantSettings {
   availabilityEditPermission: "admin_only" | "admin_manager" | "admin_manager_employee";
+  defaultWeeklyHoursLimit: number;
 }
 
 const permissionLabels = {
@@ -31,6 +33,7 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [selectedPermission, setSelectedPermission] = useState<string | null>(null);
+  const [weeklyHoursLimit, setWeeklyHoursLimit] = useState<number | null>(null);
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -50,6 +53,7 @@ export default function SettingsPage() {
         description: "Your tenant settings have been updated.",
       });
       setSelectedPermission(null);
+      setWeeklyHoursLimit(null);
     },
     onError: () => {
       toast({
@@ -61,13 +65,21 @@ export default function SettingsPage() {
   });
 
   const currentPermission = selectedPermission ?? settings?.availabilityEditPermission ?? "admin_only";
-  const hasChanges = selectedPermission !== null && selectedPermission !== settings?.availabilityEditPermission;
+  const currentWeeklyLimit = weeklyHoursLimit ?? settings?.defaultWeeklyHoursLimit ?? 40;
+  const permissionChanged = selectedPermission !== null && selectedPermission !== settings?.availabilityEditPermission;
+  const hoursChanged = weeklyHoursLimit !== null && weeklyHoursLimit !== settings?.defaultWeeklyHoursLimit;
+  const hasChanges = permissionChanged || hoursChanged;
 
   const handleSave = () => {
     if (hasChanges) {
-      updateSettingsMutation.mutate({
-        availabilityEditPermission: selectedPermission as TenantSettings["availabilityEditPermission"],
-      });
+      const updates: Partial<TenantSettings> = {};
+      if (permissionChanged) {
+        updates.availabilityEditPermission = selectedPermission as TenantSettings["availabilityEditPermission"];
+      }
+      if (hoursChanged && weeklyHoursLimit !== null) {
+        updates.defaultWeeklyHoursLimit = weeklyHoursLimit;
+      }
+      updateSettingsMutation.mutate(updates);
     }
   };
 
@@ -136,6 +148,64 @@ export default function SettingsPage() {
                     onClick={handleSave}
                     disabled={!hasChanges || updateSettingsMutation.isPending}
                     data-testid="button-save-settings"
+                  >
+                    {updateSettingsMutation.isPending ? (
+                      <LoadingSpinner className="h-4 w-4 mr-2" />
+                    ) : (
+                      <Save className="h-4 w-4 mr-2" />
+                    )}
+                    Save Changes
+                  </Button>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              Weekly Hours Limit
+            </CardTitle>
+            <CardDescription>
+              Set the default maximum weekly hours for all employees. Individual employees can have custom limits.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {isLoading ? (
+              <div className="flex justify-center py-8">
+                <LoadingSpinner />
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="weeklyHoursLimit">Default weekly hours limit</Label>
+                  <div className="flex items-center gap-4">
+                    <Input
+                      id="weeklyHoursLimit"
+                      type="number"
+                      min={1}
+                      max={168}
+                      step={0.5}
+                      value={currentWeeklyLimit}
+                      onChange={(e) => setWeeklyHoursLimit(parseFloat(e.target.value) || 40)}
+                      className="w-32"
+                      data-testid="input-weekly-hours-limit"
+                    />
+                    <span className="text-sm text-muted-foreground">hours per week</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    This is the company-wide default. Employees using the company default will have this limit applied.
+                    You can set custom limits for individual employees in their profile.
+                  </p>
+                </div>
+
+                <div className="flex justify-end pt-4">
+                  <Button
+                    onClick={handleSave}
+                    disabled={!hasChanges || updateSettingsMutation.isPending}
+                    data-testid="button-save-hours-settings"
                   >
                     {updateSettingsMutation.isPending ? (
                       <LoadingSpinner className="h-4 w-4 mr-2" />

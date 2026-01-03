@@ -123,6 +123,10 @@ export default function SchedulerPage() {
     enabled: !!selectedLocationId,
   });
 
+  const { data: tenantSettings } = useQuery<{ defaultWeeklyHoursLimit: number }>({
+    queryKey: ["/api/tenant/settings"],
+  });
+
   const form = useForm<ShiftFormData>({
     resolver: zodResolver(shiftSchema),
     defaultValues: {
@@ -406,6 +410,7 @@ export default function SchedulerPage() {
     const shift = activeShiftDragData.shift;
     const shiftStartDate = new Date(shift.startTime);
     const shiftEndDate = new Date(shift.endTime);
+    const currentShiftId = activeShiftDragData.shiftId;
     
     const skillsMap = new Map<string, string[]>();
     if (employeesWithSkills) {
@@ -432,6 +437,9 @@ export default function SchedulerPage() {
     const dayName = DAYS_OF_WEEK[(dayIndex + 6) % 7];
     const prevDayName = DAYS_OF_WEEK[(prevDayIndex + 6) % 7];
     
+    const shiftDurationHours = (shiftEndDate.getTime() - shiftStartDate.getTime()) / (1000 * 60 * 60);
+    const companyWeeklyLimit = tenantSettings?.defaultWeeklyHoursLimit || 40;
+    
     const fitsInWindow = (
       avail: { isAvailable: boolean; startTime: string | null; endTime: string | null } | undefined,
       isFromPrevDay: boolean
@@ -454,6 +462,17 @@ export default function SchedulerPage() {
       
       return shiftStartMinutes >= availStartMinutes && shiftEndMinutes <= availEndMinutes;
     };
+
+    const getEmployeeScheduledHours = (userId: string): number => {
+      if (!schedules) return 0;
+      return schedules
+        .filter(s => s.userId === userId && s.id !== currentShiftId)
+        .reduce((sum, s) => {
+          const start = new Date(s.startTime);
+          const end = new Date(s.endTime);
+          return sum + (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+        }, 0);
+    };
     
     for (const emp of employees) {
       const empSkills = skillsMap.get(emp.id) || [];
@@ -462,6 +481,12 @@ export default function SchedulerPage() {
         if (!empSkills.includes(shiftSkillRoleId)) {
           continue;
         }
+      }
+
+      const weeklyLimit = emp.useCompanyWeeklyLimit ? companyWeeklyLimit : (emp.maxWeeklyHours || 40);
+      const currentHours = getEmployeeScheduledHours(emp.id);
+      if (currentHours + shiftDurationHours > weeklyLimit) {
+        continue;
       }
       
       if (!availabilityData?.employeeAvailability) {
@@ -490,7 +515,7 @@ export default function SchedulerPage() {
     }
     
     return eligible;
-  }, [activeShiftDragData, employees, employeesWithSkills, availabilityData]);
+  }, [activeShiftDragData, employees, employeesWithSkills, availabilityData, schedules, tenantSettings]);
 
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
@@ -522,13 +547,35 @@ export default function SchedulerPage() {
       }
       
       if (targetUserId && !eligibleEmployeeIds.has(targetUserId)) {
+        const targetEmp = employees?.find(e => e.id === targetUserId);
         const hasSkill = employeesWithSkills?.find(e => e.id === targetUserId)?.skillRoleIds.includes(activeShiftDragData.skillRoleId || "");
+        
         if (activeShiftDragData.skillRoleId && !hasSkill) {
           toast({
             title: "Missing skill",
             description: "This employee does not have the required skill for this shift.",
             variant: "destructive",
           });
+        } else if (targetEmp) {
+          const companyLimit = tenantSettings?.defaultWeeklyHoursLimit || 40;
+          const weeklyLimit = targetEmp.useCompanyWeeklyLimit ? companyLimit : (targetEmp.maxWeeklyHours || 40);
+          const currentHours = schedules?.filter(s => s.userId === targetUserId && s.id !== activeShiftDragData.shiftId)
+            .reduce((sum, s) => sum + (new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / (1000 * 60 * 60), 0) || 0;
+          const shiftHours = (new Date(activeShiftDragData.shift.endTime).getTime() - new Date(activeShiftDragData.shift.startTime).getTime()) / (1000 * 60 * 60);
+          
+          if (currentHours + shiftHours > weeklyLimit) {
+            toast({
+              title: "Weekly hours exceeded",
+              description: `This shift would exceed the employee's ${weeklyLimit}h weekly limit.`,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Employee unavailable",
+              description: "This employee is not available during this shift time.",
+              variant: "destructive",
+            });
+          }
         } else {
           toast({
             title: "Employee unavailable",
@@ -870,7 +917,8 @@ export default function SchedulerPage() {
 
                         {employees?.map(emp => {
                           const scheduledHours = getScheduledHours(emp.id);
-                          const maxHours = emp.maxWeeklyHours || 40;
+                          const companyLimit = tenantSettings?.defaultWeeklyHoursLimit || 40;
+                          const maxHours = emp.useCompanyWeeklyLimit ? companyLimit : (emp.maxWeeklyHours || 40);
                           const empUnavailable = (dayIndex: number) => isEmployeeUnavailable(emp.id, dayIndex);
                           const isEligibleEmployee = activeShiftDragData ? eligibleEmployeeIds.has(emp.id) : undefined;
                           

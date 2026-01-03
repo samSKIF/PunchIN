@@ -51,6 +51,8 @@ const editEmployeeSchema = z.object({
   identityDocumentNumber: z.string().optional(),
   identityDocumentUrl: z.string().optional(),
   managerViewScope: z.enum(["OWN_TEAM", "ALL_EMPLOYEES"]).optional(),
+  useCompanyWeeklyLimit: z.boolean().optional(),
+  maxWeeklyHours: z.coerce.number().min(1).max(168).optional(),
 }).refine((data) => {
   if (data.role === "manager" && (!data.email || data.email === "")) {
     return false;
@@ -174,7 +176,7 @@ export default function EmployeeProfilePage() {
     queryKey: ["/api/skill-roles"],
   });
 
-  const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string }>({
+  const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string; defaultWeeklyHoursLimit: number }>({
     queryKey: ["/api/tenant/settings"],
   });
 
@@ -276,10 +278,13 @@ export default function EmployeeProfilePage() {
       identityDocumentNumber: "",
       identityDocumentUrl: "",
       managerViewScope: "OWN_TEAM",
+      useCompanyWeeklyLimit: true,
+      maxWeeklyHours: 40,
     },
   });
 
   const watchedEditRole = useWatch({ control: editForm.control, name: "role" });
+  const watchedUseCompanyWeeklyLimit = useWatch({ control: editForm.control, name: "useCompanyWeeklyLimit" });
 
   useEffect(() => {
     if (employee && isEditDialogOpen) {
@@ -296,6 +301,8 @@ export default function EmployeeProfilePage() {
         identityDocumentNumber: employee.identityDocumentNumber || "",
         identityDocumentUrl: employee.identityDocumentUrl || "",
         managerViewScope: (employee.managerViewScope || "OWN_TEAM") as "OWN_TEAM" | "ALL_EMPLOYEES",
+        useCompanyWeeklyLimit: employee.useCompanyWeeklyLimit ?? true,
+        maxWeeklyHours: employee.maxWeeklyHours || 40,
       });
       // Initialize selected skill roles
       if (employeeSkillRoles) {
@@ -675,22 +682,22 @@ export default function EmployeeProfilePage() {
                       </div>
                     </div>
 
-                    {(employee.hourlyRate || employee.maxWeeklyHours) && (
-                      <div className="pt-2 border-t grid grid-cols-2 gap-4">
-                        {employee.hourlyRate && (
-                          <div className="flex items-center gap-2">
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
-                            <span>${employee.hourlyRate.toFixed(2)}/hr</span>
-                          </div>
-                        )}
-                        {employee.maxWeeklyHours && (
-                          <div className="flex items-center gap-2">
-                            <Clock className="h-4 w-4 text-muted-foreground" />
-                            <span>{employee.maxWeeklyHours}h/week max</span>
-                          </div>
-                        )}
+                    <div className="pt-2 border-t grid grid-cols-2 gap-4">
+                      {employee.hourlyRate && (
+                        <div className="flex items-center gap-2">
+                          <DollarSign className="h-4 w-4 text-muted-foreground" />
+                          <span>${employee.hourlyRate.toFixed(2)}/hr</span>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-muted-foreground" />
+                        <span>
+                          {employee.useCompanyWeeklyLimit 
+                            ? `${tenantSettings?.defaultWeeklyHoursLimit || 40}h/week (company default)`
+                            : `${employee.maxWeeklyHours || 40}h/week (custom)`}
+                        </span>
                       </div>
-                    )}
+                    </div>
 
                     <div className="pt-2 border-t flex flex-wrap gap-2">
                       {employee.overtimeAllowed && (
@@ -1101,6 +1108,69 @@ export default function EmployeeProfilePage() {
                         </FormItem>
                       )}
                     />
+
+                    <div className="border-t pt-4 mt-4">
+                      <h4 className="font-medium mb-3">Weekly Hours Limit</h4>
+                      <div className="space-y-4">
+                        <FormField
+                          control={editForm.control}
+                          name="useCompanyWeeklyLimit"
+                          render={({ field }) => (
+                            <FormItem>
+                              <div className="flex items-center gap-3">
+                                <FormControl>
+                                  <Select 
+                                    onValueChange={(val) => field.onChange(val === "true")} 
+                                    value={field.value ? "true" : "false"}
+                                  >
+                                    <SelectTrigger className="w-48" data-testid="select-weekly-hours-type">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="true">Use Company Default</SelectItem>
+                                      <SelectItem value="false">Custom Limit</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </FormControl>
+                              </div>
+                              <FormDescription>
+                                {field.value 
+                                  ? "Employee will use the company-wide weekly hours limit set in Settings" 
+                                  : "Employee has a custom weekly hours limit"}
+                              </FormDescription>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+
+                        {!watchedUseCompanyWeeklyLimit && (
+                          <FormField
+                            control={editForm.control}
+                            name="maxWeeklyHours"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Custom Weekly Hours Limit</FormLabel>
+                                <FormControl>
+                                  <div className="flex items-center gap-2">
+                                    <Input 
+                                      type="number" 
+                                      min={1}
+                                      max={168}
+                                      step={0.5}
+                                      className="w-24"
+                                      {...field} 
+                                      data-testid="input-custom-weekly-hours" 
+                                    />
+                                    <span className="text-sm text-muted-foreground">hours/week</span>
+                                  </div>
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        )}
+                      </div>
+                    </div>
                   </TabsContent>
 
                   <TabsContent value="personal" className="space-y-4 mt-0">
