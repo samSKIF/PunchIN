@@ -921,42 +921,45 @@ export default function SchedulerPage() {
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="userId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Assign To</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-employee">
-                          <SelectValue placeholder="Open Shift (Unassigned)" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="__unassigned__">Open Shift</SelectItem>
-                        {availableEmployeesForModal.length === 0 ? (
-                          <div className="px-2 py-1.5 text-sm text-muted-foreground italic">
-                            No employees available
-                          </div>
-                        ) : (
-                          availableEmployeesForModal.map(emp => {
-                            const isCurrentButUnavailable = editingShift?.userId === emp.id && 
-                              selectedCell?.date && !isEmployeeAvailableOnDate(emp.id, selectedCell.date);
-                            return (
-                              <SelectItem key={emp.id} value={emp.id}>
-                                {emp.fullName}
-                                {isCurrentButUnavailable && " (unavailable)"}
-                              </SelectItem>
-                            );
-                          })
-                        )}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {/* Hide employee dropdown when creating from employee view since employee is already selected */}
+              {(!selectedCell?.userId || editingShift) && (
+                <FormField
+                  control={form.control}
+                  name="userId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Assign To</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-employee">
+                            <SelectValue placeholder="Open Shift (Unassigned)" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="__unassigned__">Open Shift</SelectItem>
+                          {availableEmployeesForModal.length === 0 ? (
+                            <div className="px-2 py-1.5 text-sm text-muted-foreground italic">
+                              No employees available
+                            </div>
+                          ) : (
+                            availableEmployeesForModal.map(emp => {
+                              const isCurrentButUnavailable = editingShift?.userId === emp.id && 
+                                selectedCell?.date && !isEmployeeAvailableOnDate(emp.id, selectedCell.date);
+                              return (
+                                <SelectItem key={emp.id} value={emp.id}>
+                                  {emp.fullName}
+                                  {isCurrentButUnavailable && " (unavailable)"}
+                                </SelectItem>
+                              );
+                            })
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <FormField
