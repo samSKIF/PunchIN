@@ -122,47 +122,68 @@ async function checkAvailabilityConflict(
   // Get the day of week for the shift start
   const dayOfWeek = DAY_NAMES[shiftStart.getDay()];
   const dayAvailability = availability.find(a => a.dayOfWeek === dayOfWeek);
+  
+  // Also check previous day for overnight availability that might cover this shift
+  const prevDayIndex = (shiftStart.getDay() + 6) % 7;
+  const prevDayOfWeek = DAY_NAMES[prevDayIndex];
+  const prevDayAvailability = availability.find(a => a.dayOfWeek === prevDayOfWeek);
 
-  if (!dayAvailability) {
-    // No availability record for this day - treat as unavailable
-    return `Employee is not available on ${dayOfWeek}`;
+  const shiftStartMinutes = shiftStart.getHours() * 60 + shiftStart.getMinutes();
+  let shiftEndMinutes = shiftEnd.getHours() * 60 + shiftEnd.getMinutes();
+  
+  // Handle overnight shifts (end time on next day)
+  const shiftSpansMidnight = shiftEnd.getDate() !== shiftStart.getDate();
+  if (shiftSpansMidnight) {
+    shiftEndMinutes += 24 * 60;
   }
 
-  if (!dayAvailability.isAvailable) {
-    return `Employee is not available on ${dayOfWeek}`;
-  }
-
-  // Check time range if specified
-  if (dayAvailability.startTime && dayAvailability.endTime) {
-    const shiftStartMinutes = shiftStart.getHours() * 60 + shiftStart.getMinutes();
-    let shiftEndMinutes = shiftEnd.getHours() * 60 + shiftEnd.getMinutes();
+  // Helper to check if shift fits within an availability window
+  const fitsInWindow = (avail: typeof dayAvailability, isFromPrevDay: boolean): boolean => {
+    if (!avail || !avail.isAvailable) return false;
+    if (!avail.startTime || !avail.endTime) return true; // Available all day
     
-    // Handle overnight shifts (end time on next day)
-    const shiftSpansMidnight = shiftEnd.getDate() !== shiftStart.getDate() || 
-                               shiftEnd.getTime() - shiftStart.getTime() > 24 * 60 * 60 * 1000;
-    if (shiftSpansMidnight) {
-      shiftEndMinutes += 24 * 60; // Add 24 hours worth of minutes
-    }
-    
-    const [availStartH, availStartM] = dayAvailability.startTime.split(":").map(Number);
-    const [availEndH, availEndM] = dayAvailability.endTime.split(":").map(Number);
-    const availStartMinutes = availStartH * 60 + availStartM;
+    const [availStartH, availStartM] = avail.startTime.split(":").map(Number);
+    const [availEndH, availEndM] = avail.endTime.split(":").map(Number);
+    let availStartMinutes = availStartH * 60 + availStartM;
     let availEndMinutes = availEndH * 60 + availEndM;
     
     // Handle overnight availability (e.g., 22:00-06:00)
     const availSpansOvernight = availEndMinutes <= availStartMinutes;
     if (availSpansOvernight) {
-      availEndMinutes += 24 * 60; // Add 24 hours worth of minutes
+      availEndMinutes += 24 * 60;
     }
+    
+    // If checking previous day's overnight availability for early morning shifts
+    if (isFromPrevDay && availSpansOvernight) {
+      // Shift the availability window to represent "previous night into this morning"
+      // E.g., Monday 22:00-06:00 covers Tuesday 00:00-06:00
+      availStartMinutes = 0;
+      availEndMinutes = availEndH * 60 + availEndM;
+    }
+    
+    return shiftStartMinutes >= availStartMinutes && shiftEndMinutes <= availEndMinutes;
+  };
 
-    // Check if shift fits within availability window
-    if (shiftStartMinutes < availStartMinutes || shiftEndMinutes > availEndMinutes) {
-      const displayShiftEnd = shiftSpansMidnight ? formatTime(shiftEndMinutes - 24 * 60) + " (next day)" : formatTime(shiftEndMinutes);
-      return `Shift time (${formatTime(shiftStartMinutes)} - ${displayShiftEnd}) is outside employee's available hours (${dayAvailability.startTime} - ${dayAvailability.endTime})`;
-    }
+  // Check current day availability first
+  if (fitsInWindow(dayAvailability, false)) {
+    return null;
+  }
+  
+  // Check if previous day's overnight availability covers this shift (for early morning shifts)
+  if (shiftStartMinutes < 12 * 60 && fitsInWindow(prevDayAvailability, true)) {
+    return null;
   }
 
-  return null;
+  // Build error message
+  if (!dayAvailability) {
+    return `Employee is not available on ${dayOfWeek}`;
+  }
+  if (!dayAvailability.isAvailable) {
+    return `Employee is not available on ${dayOfWeek}`;
+  }
+  
+  const displayShiftEnd = shiftSpansMidnight ? formatTime(shiftEndMinutes - 24 * 60) + " (next day)" : formatTime(shiftEndMinutes);
+  return `Shift time (${formatTime(shiftStartMinutes)} - ${displayShiftEnd}) is outside employee's available hours (${dayAvailability.startTime} - ${dayAvailability.endTime})`;
 }
 
 function formatTime(minutes: number): string {
