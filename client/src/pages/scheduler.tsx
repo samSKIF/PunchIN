@@ -456,9 +456,20 @@ export default function SchedulerPage() {
     const startTime = watchedStartTime || "09:00";
     const endTime = watchedEndTime || "17:00";
 
-    const available = employees.filter(emp => 
+    let available = employees.filter(emp => 
       isEmployeeAvailableForShift(emp.id, targetDate, startTime, endTime)
     );
+    
+    // Filter by skill when creating from skill view
+    const skillFilter = selectedCell?.skillRoleId;
+    if (skillFilter && employeesWithSkills) {
+      const employeesWithThisSkill = new Set(
+        employeesWithSkills
+          .filter(e => e.skillRoleIds?.includes(skillFilter))
+          .map(e => e.id)
+      );
+      available = available.filter(emp => employeesWithThisSkill.has(emp.id));
+    }
     
     if (editingShift?.userId) {
       const currentAssignee = employees.find(e => e.id === editingShift.userId);
@@ -468,7 +479,7 @@ export default function SchedulerPage() {
     }
     
     return available;
-  }, [employees, selectedCell, editingShift, availabilityData, watchedStartTime, watchedEndTime]);
+  }, [employees, selectedCell, editingShift, availabilityData, watchedStartTime, watchedEndTime, employeesWithSkills]);
 
   const getScheduledHours = (userId: string): number => {
     if (!schedules) return 0;
