@@ -12,7 +12,8 @@ import {
   Tag,
   LogOut,
   Link2,
-  Check
+  Check,
+  CheckCircle
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -46,6 +47,9 @@ export function AdminSidebar() {
     location.includes("/availability") || 
     location.includes("/skill-roles")
   );
+  const [reportsOpen, setReportsOpen] = useState(
+    location.includes("/reports")
+  );
   const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
 
   const isAdmin = user?.role === "tenant_admin";
@@ -71,6 +75,7 @@ export function AdminSidebar() {
   const isScheduleActive = location.includes("/scheduler") || 
                            location.includes("/availability") || 
                            location.includes("/skill-roles");
+  const isReportsActive = location.includes("/reports");
 
   return (
     <Sidebar>
@@ -173,18 +178,76 @@ export function AdminSidebar() {
                 </SidebarMenuItem>
               </Collapsible>
 
-              <SidebarMenuItem>
-                <SidebarMenuButton 
-                  asChild 
-                  isActive={isActive("/admin/reports")}
-                  data-testid="nav-reports"
-                >
-                  <Link href="/admin/reports">
-                    <BarChart3 className="h-4 w-4" />
-                    <span>Reports</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <Collapsible 
+                open={reportsOpen} 
+                onOpenChange={setReportsOpen}
+                className="group/collapsible"
+              >
+                <SidebarMenuItem>
+                  <CollapsibleTrigger asChild>
+                    <SidebarMenuButton 
+                      isActive={isReportsActive}
+                      data-testid="nav-reports-group"
+                    >
+                      <BarChart3 className="h-4 w-4" />
+                      <span>Reports</span>
+                      <ChevronDown className="ml-auto h-4 w-4 transition-transform group-data-[state=open]/collapsible:rotate-180" />
+                    </SidebarMenuButton>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <SidebarMenuSub>
+                      <SidebarMenuSubItem>
+                        <SidebarMenuSubButton 
+                          asChild
+                          isActive={isActive("/admin/reports/scheduled-hours")}
+                          data-testid="nav-report-scheduled-hours"
+                        >
+                          <Link href="/admin/reports/scheduled-hours">
+                            <Clock className="h-4 w-4" />
+                            <span>Scheduled vs Actual Hours</span>
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                      <SidebarMenuSubItem>
+                        <SidebarMenuSubButton 
+                          asChild
+                          isActive={isActive("/admin/reports/clock-ins")}
+                          data-testid="nav-report-clock-ins"
+                        >
+                          <Link href="/admin/reports/clock-ins">
+                            <Users className="h-4 w-4" />
+                            <span>Scheduled vs Actual Clock-Ins</span>
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                      <SidebarMenuSubItem>
+                        <SidebarMenuSubButton 
+                          asChild
+                          isActive={isActive("/admin/reports/on-time")}
+                          data-testid="nav-report-on-time"
+                        >
+                          <Link href="/admin/reports/on-time">
+                            <CheckCircle className="h-4 w-4" />
+                            <span>On-Time Arrival</span>
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                      <SidebarMenuSubItem>
+                        <SidebarMenuSubButton 
+                          asChild
+                          isActive={isActive("/admin/reports/labor-skill")}
+                          data-testid="nav-report-labor-skill"
+                        >
+                          <Link href="/admin/reports/labor-skill">
+                            <Tag className="h-4 w-4" />
+                            <span>Labor By Skill</span>
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    </SidebarMenuSub>
+                  </CollapsibleContent>
+                </SidebarMenuItem>
+              </Collapsible>
 
               {isAdmin && (
                 <SidebarMenuItem>

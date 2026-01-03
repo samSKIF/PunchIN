@@ -125,6 +125,14 @@ function Router() {
           />
         )}
       </Route>
+      <Route path="/admin/reports/:reportType">
+        {() => (
+          <ProtectedRoute 
+            component={ReportsPage} 
+            allowedRoles={["tenant_admin", "manager"]} 
+          />
+        )}
+      </Route>
       <Route path="/admin/reports">
         {() => (
           <ProtectedRoute 

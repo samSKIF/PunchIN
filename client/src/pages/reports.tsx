@@ -1,8 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useRoute, useLocation } from "wouter";
 import { format, startOfWeek, endOfWeek } from "date-fns";
 import { 
-  BarChart3, 
   Clock, 
   Users, 
   CheckCircle, 
@@ -10,7 +10,6 @@ import {
   TrendingUp,
   TrendingDown
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AdminLayout } from "@/components/admin-layout";
@@ -19,7 +18,7 @@ import { DateRangePicker } from "@/components/date-range-picker";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
 
-type ReportType = "overview" | "scheduled-vs-actual-hours" | "scheduled-vs-actual-clockins" | "on-time-arrival" | "labor-by-skill";
+type ReportType = "scheduled-hours" | "clock-ins" | "on-time" | "labor-skill";
 type DatePreset = "this-week" | "last-week" | "this-month" | "last-month" | "custom";
 
 interface DateRange {
@@ -61,16 +60,16 @@ interface ReportData {
   };
 }
 
-const reportTypes = [
-  { id: "overview" as ReportType, label: "Overview", icon: BarChart3 },
-  { id: "scheduled-vs-actual-hours" as ReportType, label: "Scheduled vs Actual Hours", icon: Clock },
-  { id: "scheduled-vs-actual-clockins" as ReportType, label: "Scheduled vs Actual Clock-Ins", icon: Users },
-  { id: "on-time-arrival" as ReportType, label: "On-Time Arrival", icon: CheckCircle },
-  { id: "labor-by-skill" as ReportType, label: "Labor By Skill", icon: Tag },
-];
+const reportTitles: Record<ReportType, string> = {
+  "scheduled-hours": "Scheduled vs Actual Hours",
+  "clock-ins": "Scheduled vs Actual Clock-Ins",
+  "on-time": "On-Time Arrival",
+  "labor-skill": "Labor By Skill",
+};
 
 export default function ReportsPage() {
-  const [activeReport, setActiveReport] = useState<ReportType>("overview");
+  const [, params] = useRoute("/admin/reports/:reportType");
+  const reportType = (params?.reportType as ReportType) || "scheduled-hours";
   const [datePreset, setDatePreset] = useState<DatePreset>("this-week");
   const [dateRange, setDateRange] = useState<DateRange>(() => {
     const now = new Date();
@@ -115,115 +114,6 @@ export default function ReportsPage() {
       actualClockIns: reportData.actualClockInsByDay[day] || 0,
     }));
   }, [reportData]);
-
-  const renderSidebar = () => (
-    <div className="w-72 border-r bg-muted/30 p-4 space-y-1 shrink-0">
-      <h3 className="font-semibold text-sm text-muted-foreground mb-3 px-2">REPORTS</h3>
-      {reportTypes.map((report) => {
-        const Icon = report.icon;
-        const isActive = activeReport === report.id;
-        return (
-          <Button
-            key={report.id}
-            variant={isActive ? "secondary" : "ghost"}
-            className={`w-full justify-start ${isActive ? "border-l-2 border-l-primary rounded-l-none" : ""}`}
-            onClick={() => setActiveReport(report.id)}
-            data-testid={`report-nav-${report.id}`}
-          >
-            <Icon className="h-4 w-4 mr-2" />
-            {report.label}
-          </Button>
-        );
-      })}
-    </div>
-  );
-
-  const renderOverview = () => (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card data-testid="card-total-scheduled-hours">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-sm font-medium">Total Scheduled Hours</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold" data-testid="value-total-scheduled-hours">{Math.round(reportData?.summary?.totalScheduledHours || 0)}h</div>
-            <p className="text-xs text-muted-foreground">For selected period</p>
-          </CardContent>
-        </Card>
-        <Card data-testid="card-total-actual-hours">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-sm font-medium">Total Actual Hours</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold" data-testid="value-total-actual-hours">{Math.round(reportData?.summary?.totalActualHours || 0)}h</div>
-            <div className="flex items-center gap-1 text-xs">
-              {(reportData?.summary?.totalActualHours || 0) >= (reportData?.summary?.totalScheduledHours || 0) ? (
-                <TrendingUp className="h-3 w-3 text-green-500" />
-              ) : (
-                <TrendingDown className="h-3 w-3 text-destructive" />
-              )}
-              <span className="text-muted-foreground">vs scheduled</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card data-testid="card-scheduled-shifts">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-sm font-medium">Scheduled Shifts</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold" data-testid="value-scheduled-shifts">{reportData?.summary?.totalScheduledShifts || 0}</div>
-            <p className="text-xs text-muted-foreground">Published shifts</p>
-          </CardContent>
-        </Card>
-        <Card data-testid="card-on-time-rate">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-sm font-medium">On-Time Rate</CardTitle>
-            <CheckCircle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold" data-testid="value-on-time-rate">{reportData?.onTimeStats?.onTimePercentage || 0}%</div>
-            <p className="text-xs text-muted-foreground">
-              {reportData?.onTimeStats?.onTime || 0} of {reportData?.onTimeStats?.total || 0} arrivals
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card data-testid="card-overview-hours-chart">
-        <CardHeader>
-          <CardTitle>Scheduled vs Actual Hours</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {chartData.length === 0 ? (
-            <div className="h-[300px] flex items-center justify-center text-muted-foreground" data-testid="overview-hours-empty">
-              No data for selected period
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="dayLabel" className="text-xs" />
-                <YAxis className="text-xs" />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: "hsl(var(--card))", 
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "var(--radius)",
-                  }} 
-                />
-                <Legend />
-                <Bar dataKey="scheduledHours" name="Scheduled Hours" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="actualHours" name="Actual Hours" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
 
   const renderScheduledVsActualHours = () => (
     <Card data-testid="card-hours-detail">
@@ -532,41 +422,35 @@ export default function ReportsPage() {
       );
     }
 
-    switch (activeReport) {
-      case "overview":
-        return renderOverview();
-      case "scheduled-vs-actual-hours":
+    switch (reportType) {
+      case "scheduled-hours":
         return renderScheduledVsActualHours();
-      case "scheduled-vs-actual-clockins":
+      case "clock-ins":
         return renderScheduledVsActualClockIns();
-      case "on-time-arrival":
+      case "on-time":
         return renderOnTimeArrival();
-      case "labor-by-skill":
+      case "labor-skill":
         return renderLaborBySkill();
       default:
-        return renderOverview();
+        return renderScheduledVsActualHours();
     }
   };
 
-  const activeReportLabel = reportTypes.find(r => r.id === activeReport)?.label || "Overview";
+  const activeReportLabel = reportTitles[reportType] || "Scheduled vs Actual Hours";
 
   return (
     <AdminLayout pageTitle="Reports">
-      <div className="flex" data-testid="reports-page">
-        {renderSidebar()}
-
-        <div className="flex-1 p-6" data-testid="reports-main-content">
-          <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <h1 className="text-2xl font-bold" data-testid="report-title">{activeReportLabel}</h1>
-            <DateRangePicker 
-              value={dateRange}
-              onChange={handleDateRangeChange}
-              preset={datePreset}
-            />
-          </div>
-
-          {renderContent()}
+      <div className="p-6" data-testid="reports-page">
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <h1 className="text-2xl font-bold" data-testid="report-title">{activeReportLabel}</h1>
+          <DateRangePicker 
+            value={dateRange}
+            onChange={handleDateRangeChange}
+            preset={datePreset}
+          />
         </div>
+
+        {renderContent()}
       </div>
     </AdminLayout>
   );
