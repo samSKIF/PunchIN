@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Users, Plus, LogOut, Search, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2, Settings, Tag } from "lucide-react";
+import { Users, Plus, LogOut, Clock, Copy, Check, MapPin, Building, UserCog, Pencil, RefreshCw, Upload, FileText, Calendar, Coffee, PlayCircle, Link2, Settings, Tag } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -19,8 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { ActiveBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -106,17 +105,15 @@ type EditEmployeeForm = z.infer<typeof editEmployeeSchema>;
 export default function TenantAdminDashboard() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { user, tenant, logout } = useAuth();
+  const { user, tenant } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
   const [newEmployeePin, setNewEmployeePin] = useState<string | null>(null);
   const [newManagerPassword, setNewManagerPassword] = useState<string | null>(null);
   const [regeneratedPin, setRegeneratedPin] = useState<string | null>(null);
   const [copiedCredential, setCopiedCredential] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
-  const [activeTab, setActiveTab] = useState<"dashboard" | "employees">("dashboard");
   const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
   const [editFormTab, setEditFormTab] = useState<string>("role");
   
@@ -305,11 +302,6 @@ export default function TenantAdminDashboard() {
     },
   });
 
-  const handleLogout = () => {
-    logout();
-    setLocation("/");
-  };
-
   const handleCloseDialog = () => {
     setIsDialogOpen(false);
     setNewEmployeePin(null);
@@ -392,11 +384,6 @@ export default function TenantAdminDashboard() {
     }
   };
 
-  const filteredEmployees = employees?.filter((employee) => {
-    const matchesSearch = employee.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      employee.username.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  });
 
   const getInitials = (name: string) => {
     return name
@@ -793,200 +780,84 @@ export default function TenantAdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminHeader
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-      />
+    <AdminLayout>
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold" data-testid="text-page-title">
+            Dashboard
+          </h1>
+          <p className="text-muted-foreground mt-1">
+            Overview of your team's activity
+          </p>
+        </div>
 
-      <main className="max-w-7xl mx-auto px-4 py-8">
-        {activeTab === "dashboard" && (
-          <>
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold" data-testid="text-page-title">
-                Dashboard
-              </h1>
-              <p className="text-muted-foreground mt-1">
-                Overview of your team's activity
-              </p>
-            </div>
-          </>
-        )}
-
-        {activeTab === "employees" && (
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-            <div>
-              <h1 className="text-3xl font-bold" data-testid="text-page-title">
-                Employees
-              </h1>
-              <p className="text-muted-foreground mt-1">
-                Manage your team members and their access
-              </p>
-            </div>
-            {isAdmin && (
-              <Dialog open={isDialogOpen} onOpenChange={(open) => {
-                if (open) {
-                  setIsDialogOpen(true);
-                } else {
-                  handleCloseDialog();
-                }
-              }}>
-                <DialogTrigger asChild>
-                  <Button className="touch-manipulation" data-testid="button-add-employee">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Employee
-                  </Button>
-                </DialogTrigger>
-            <DialogContent className="max-w-lg">
-              {(newEmployeePin || newManagerPassword) ? (
-                <>
-                  <DialogHeader>
-                    <DialogTitle>
-                      {newManagerPassword ? "Manager Created Successfully" : "Employee Created Successfully"}
-                    </DialogTitle>
-                    <DialogDescription>
-                      {newManagerPassword 
-                        ? "Save this password - the manager should change it after first login"
-                        : "Save this PIN code - it won't be shown again"}
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="py-6">
-                    <div className="bg-muted rounded-lg p-6 text-center">
-                      <p className="text-sm text-muted-foreground mb-2">
-                        {newManagerPassword ? "Default Password" : "Employee PIN Code"}
-                      </p>
-                      <div className="flex items-center justify-center gap-2">
-                        <p className="text-4xl font-mono font-bold tracking-widest" data-testid="text-generated-credential">
-                          {newManagerPassword || newEmployeePin}
+        {/* Dashboard Analytics */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          <Card className="flex flex-col h-[400px]">
+            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30">
+                  <PlayCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold">Currently Working</CardTitle>
+                  <CardDescription className="text-xs mt-1">
+                    {stats.clockedIn} employees clocked in
+                  </CardDescription>
+                </div>
+              </div>
+              <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800">
+                {stats.clockedIn}
+              </Badge>
+            </CardHeader>
+            <CardContent className="p-0 flex-1 overflow-auto">
+              {activeTimeEntries && activeTimeEntries.filter(e => e.status === "clocked_in").length > 0 ? (
+                <div className="divide-y">
+                  {activeTimeEntries.filter(e => e.status === "clocked_in").map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center gap-3 px-6 py-3 cursor-pointer hover-elevate"
+                      onClick={() => setLocation(`/admin/employees/${entry.userId}`)}
+                      data-testid={`row-active-entry-${entry.id}`}
+                    >
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={entry.user.profilePictureUrl || undefined} />
+                        <AvatarFallback className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          {getInitials(entry.user.fullName)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{entry.user.fullName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {entry.location?.name || "No location"}
                         </p>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={handleCopyCredential}
-                          data-testid="button-copy-credential"
-                        >
-                          {copiedCredential ? (
-                            <Check className="h-5 w-5 text-green-500" />
-                          ) : (
-                            <Copy className="h-5 w-5" />
-                          )}
-                        </Button>
+                      </div>
+                      <div className="text-right min-w-[60px]">
+                        <p className="text-sm font-mono font-medium">
+                          {formatDuration(entry.clockInTime)}
+                        </p>
                       </div>
                     </div>
-                    <p className="text-sm text-muted-foreground text-center mt-4">
-                      {newManagerPassword 
-                        ? "Share this password with the manager. They can login with their email and this password."
-                        : "Share this PIN with the employee for kiosk login"}
-                    </p>
-                  </div>
-                  <Button onClick={handleCloseDialog} className="w-full" data-testid="button-done">
-                    Done
-                  </Button>
-                </>
+                  ))}
+                </div>
               ) : (
-                <>
-                  <DialogHeader>
-                    <DialogTitle>Add New Employee</DialogTitle>
-                    <DialogDescription>
-                      Create a new employee account with auto-generated PIN
-                    </DialogDescription>
-                  </DialogHeader>
-                  <Form {...form}>
-                    <form onSubmit={form.handleSubmit((data) => {
-                      const mergedData = {
-                        ...data,
-                        profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
-                        identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
-                      };
-                      createEmployeeMutation.mutate(mergedData);
-                    })} className="space-y-4">
-                      {renderEmployeeForm(form, false)}
-                      <Button
-                        type="submit"
-                        className="w-full"
-                        disabled={createEmployeeMutation.isPending}
-                        data-testid="button-submit-employee"
-                      >
-                        {createEmployeeMutation.isPending ? "Creating..." : "Create Employee"}
-                      </Button>
-                    </form>
-                  </Form>
-                </>
+                <div className="px-6 py-8 text-center text-sm text-muted-foreground h-full flex items-center justify-center">
+                  No employees currently clocked in
+                </div>
               )}
-            </DialogContent>
-              </Dialog>
-            )}
-          </div>
-        )}
+            </CardContent>
+          </Card>
 
-        {activeTab === "dashboard" && (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-              <Card className="flex flex-col h-[400px]">
-                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30">
-                      <PlayCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-semibold">Currently Working</CardTitle>
-                      <CardDescription className="text-xs mt-1">
-                        {stats.clockedIn} employees clocked in
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800">
-                    {stats.clockedIn}
-                  </Badge>
-                </CardHeader>
-                <CardContent className="p-0 flex-1 overflow-auto">
-                  {activeTimeEntries && activeTimeEntries.filter(e => e.status === "clocked_in").length > 0 ? (
-                    <div className="divide-y">
-                      {activeTimeEntries.filter(e => e.status === "clocked_in").map((entry) => (
-                        <div
-                          key={entry.id}
-                          className="flex items-center gap-3 px-6 py-3 cursor-pointer hover-elevate"
-                          onClick={() => setLocation(`/admin/employees/${entry.userId}`)}
-                          data-testid={`row-active-entry-${entry.id}`}
-                        >
-                          <Avatar className="h-8 w-8">
-                            <AvatarImage src={entry.user.profilePictureUrl || undefined} />
-                            <AvatarFallback className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                              {getInitials(entry.user.fullName)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">{entry.user.fullName}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {entry.location?.name || "No location"}
-                            </p>
-                          </div>
-                          <div className="text-right min-w-[60px]">
-                            <p className="text-sm font-mono font-medium">
-                              {formatDuration(entry.clockInTime)}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="px-6 py-8 text-center text-sm text-muted-foreground h-full flex items-center justify-center">
-                      No employees currently clocked in
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card className="flex flex-col h-[400px]">
-                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-900/30">
-                      <Coffee className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-semibold">On Break</CardTitle>
-                      <CardDescription className="text-xs mt-1">
-                        Employees currently on break
+          <Card className="flex flex-col h-[400px]">
+            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4 border-b flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-900/30">
+                  <Coffee className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold">On Break</CardTitle>
+                  <CardDescription className="text-xs mt-1">
+                    Employees currently on break
                       </CardDescription>
                     </div>
                   </div>
@@ -1137,117 +1008,6 @@ export default function TenantAdminDashboard() {
                 </CardContent>
               </Card>
             </div>
-          </>
-        )}
-
-        {activeTab === "employees" && (
-          <>
-            <div className="flex flex-col md:flex-row gap-4 mb-6">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search employees..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                  data-testid="input-search-employees"
-                />
-              </div>
-            </div>
-
-            {isLoading ? (
-              <LoadingSpinner className="py-12" />
-            ) : filteredEmployees && filteredEmployees.length > 0 ? (
-              <Card>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Employee</TableHead>
-                      <TableHead className="hidden md:table-cell">Username</TableHead>
-                      <TableHead className="hidden md:table-cell">Job Title</TableHead>
-                      <TableHead className="hidden lg:table-cell">Contact</TableHead>
-                      <TableHead>Status</TableHead>
-                      {isAdmin && <TableHead className="w-[80px]">Actions</TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredEmployees.map((employee) => (
-                      <TableRow 
-                        key={employee.id} 
-                        data-testid={`row-employee-${employee.id}`}
-                        className="cursor-pointer hover-elevate"
-                        onClick={() => setLocation(`/admin/employees/${employee.id}`)}
-                      >
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <Avatar>
-                              {employee.profilePictureUrl ? (
-                                <AvatarImage src={employee.profilePictureUrl} />
-                              ) : null}
-                              <AvatarFallback>{getInitials(employee.fullName)}</AvatarFallback>
-                            </Avatar>
-                            <div>
-                              <p className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
-                                {employee.fullName}
-                              </p>
-                              <p className="text-sm text-muted-foreground md:hidden">
-                                @{employee.username}
-                              </p>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell">
-                          <span className="text-muted-foreground">@{employee.username}</span>
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell">
-                          {employee.jobTitle || (
-                            <span className="text-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          <div className="text-sm">
-                            {employee.email && <p>{employee.email}</p>}
-                            {employee.phone && <p className="text-muted-foreground">{employee.phone}</p>}
-                            {!employee.email && !employee.phone && (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <ActiveBadge isActive={employee.isActive} />
-                        </TableCell>
-                        {isAdmin && (
-                          <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleEditEmployee(employee);
-                              }}
-                              data-testid={`button-edit-employee-${employee.id}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-            ) : (
-              <EmptyState
-                icon={Users}
-                title="No employees yet"
-                description={isAdmin ? "Add your first employee to start tracking time" : "No employees available to view"}
-                actionLabel={isAdmin ? "Add Employee" : undefined}
-                onAction={isAdmin ? () => setIsDialogOpen(true) : undefined}
-              />
-            )}
-          </>
-        )}
-      </main>
 
       <Dialog open={isEditDialogOpen} onOpenChange={(open) => !open && handleCloseEditDialog()}>
         <DialogContent className="max-w-lg">
@@ -1364,6 +1124,7 @@ export default function TenantAdminDashboard() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </AdminLayout>
   );
 }

@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -73,32 +73,21 @@ export default function SettingsPage() {
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-background">
-        <AdminHeader
-          showBackButton
-          pageTitle="Settings"
-          pageDescription="Tenant configuration"
-        />
-        <main className="max-w-4xl mx-auto px-4 py-6">
+      <AdminLayout pageTitle="Settings">
+        <div className="max-w-4xl mx-auto px-4 py-6">
           <Card>
             <CardContent className="pt-6">
               <p className="text-muted-foreground">Only administrators can access settings.</p>
             </CardContent>
           </Card>
-        </main>
-      </div>
+        </div>
+      </AdminLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminHeader
-        showBackButton
-        pageTitle="Settings"
-        pageDescription="Tenant configuration"
-      />
-
-      <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+    <AdminLayout pageTitle="Settings">
+      <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -194,7 +183,7 @@ export default function SettingsPage() {
             </div>
           </CardContent>
         </Card>
-      </main>
-    </div>
+      </div>
+    </AdminLayout>
   );
 }

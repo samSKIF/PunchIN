@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/lib/auth-context";
@@ -155,14 +155,8 @@ export default function SkillRolesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminHeader
-        showBackButton
-        pageTitle="Skill Roles"
-        pageDescription="Manage skills for scheduling"
-      />
-
-      <main className="max-w-5xl mx-auto px-4 py-8">
+    <AdminLayout pageTitle="Roles / Skills">
+      <div className="max-w-5xl mx-auto px-4 py-8">
         <div className="flex justify-between items-center mb-6">
           <div>
             <p className="text-muted-foreground">
@@ -359,7 +353,7 @@ export default function SkillRolesPage() {
             onAction={isAdmin ? () => setIsDialogOpen(true) : undefined}
           />
         )}
-      </main>
-    </div>
+      </div>
+    </AdminLayout>
   );
 }

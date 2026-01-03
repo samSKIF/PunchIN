@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -521,19 +521,17 @@ export default function SchedulerPage() {
 
   if (locationsLoading) {
     return (
-      <div className="min-h-screen bg-background">
-        <AdminHeader pageTitle="Scheduler" showBackButton />
+      <AdminLayout pageTitle="Schedule">
         <div className="flex items-center justify-center h-[50vh]">
           <LoadingSpinner />
         </div>
-      </div>
+      </AdminLayout>
     );
   }
 
   if (!locations || locations.length === 0) {
     return (
-      <div className="min-h-screen bg-background">
-        <AdminHeader pageTitle="Scheduler" showBackButton />
+      <AdminLayout pageTitle="Schedule">
         <div className="max-w-7xl mx-auto p-6">
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">
@@ -541,13 +539,12 @@ export default function SchedulerPage() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </AdminLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminHeader pageTitle="Scheduler" showBackButton />
+    <AdminLayout pageTitle="Schedule">
       
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         <div className="max-w-full mx-auto p-4">
@@ -897,7 +894,7 @@ export default function SchedulerPage() {
         )}
       </DragOverlay>
       </DndContext>
-    </div>
+    </AdminLayout>
   );
 }
 

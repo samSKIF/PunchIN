@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { DateRangePicker } from "@/components/date-range-picker";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
@@ -551,17 +551,11 @@ export default function ReportsPage() {
   const activeReportLabel = reportTypes.find(r => r.id === activeReport)?.label || "Overview";
 
   return (
-    <div className="min-h-screen bg-background" data-testid="reports-page">
-      <AdminHeader
-        showBackButton
-        pageTitle="Reports"
-        pageDescription="Analytics and insights"
-      />
-
-      <div className="flex">
+    <AdminLayout pageTitle="Reports">
+      <div className="flex" data-testid="reports-page">
         {renderSidebar()}
 
-        <main className="flex-1 p-6" data-testid="reports-main-content">
+        <div className="flex-1 p-6" data-testid="reports-main-content">
           <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <h1 className="text-2xl font-bold" data-testid="report-title">{activeReportLabel}</h1>
             <DateRangePicker 
@@ -572,8 +566,8 @@ export default function ReportsPage() {
           </div>
 
           {renderContent()}
-        </main>
+        </div>
       </div>
-    </div>
+    </AdminLayout>
   );
 }

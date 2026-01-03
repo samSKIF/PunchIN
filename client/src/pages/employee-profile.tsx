@@ -22,7 +22,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDes
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { ActiveBadge } from "@/components/status-badge";
 import { useAuth } from "@/lib/auth-context";
@@ -450,39 +450,38 @@ export default function EmployeeProfilePage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <LoadingSpinner />
-      </div>
+      <AdminLayout>
+        <div className="flex items-center justify-center h-[50vh]">
+          <LoadingSpinner />
+        </div>
+      </AdminLayout>
     );
   }
 
   if (!employee) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Card className="max-w-md">
-          <CardHeader>
-            <CardTitle>Employee Not Found</CardTitle>
-            <CardDescription>The employee you're looking for doesn't exist or you don't have permission to view them.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => setLocation("/admin")} data-testid="button-back-to-dashboard">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Dashboard
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <AdminLayout>
+        <div className="flex items-center justify-center h-[50vh]">
+          <Card className="max-w-md">
+            <CardHeader>
+              <CardTitle>Employee Not Found</CardTitle>
+              <CardDescription>The employee you're looking for doesn't exist or you don't have permission to view them.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button onClick={() => setLocation("/admin")} data-testid="button-back-to-dashboard">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Back to Dashboard
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AdminLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminHeader
-        showBackButton
-        pageTitle={employee.fullName}
-      />
-
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <AdminLayout pageTitle={employee.fullName}>
+      <div className="max-w-7xl mx-auto px-4 py-8">
         
         <div className="relative mb-8">
           <div className="h-32 bg-gradient-to-r from-primary/20 via-primary/10 to-transparent rounded-xl" />
@@ -924,7 +923,6 @@ export default function EmployeeProfilePage() {
             </TabsContent>
           </Tabs>
         </div>
-      </main>
 
       <Dialog open={isEditDialogOpen} onOpenChange={(open) => !open && handleCloseEditDialog()}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -1370,6 +1368,7 @@ export default function EmployeeProfilePage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </AdminLayout>
   );
 }

@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { EmptyState } from "@/components/empty-state";
 import { WeeklyScheduleEditor, getDefaultSchedule } from "@/components/weekly-schedule-editor";
@@ -378,14 +378,8 @@ export default function LocationsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminHeader
-        showBackButton
-        pageTitle="Work Locations"
-        pageDescription="Manage work locations for employee check-in"
-      />
-
-      <main className="max-w-7xl mx-auto px-4 py-6">
+    <AdminLayout pageTitle="Work Locations">
+      <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
@@ -665,7 +659,7 @@ export default function LocationsPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </main>
-    </div>
+      </div>
+    </AdminLayout>
   );
 }
