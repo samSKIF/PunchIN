@@ -51,6 +51,7 @@ export interface IStorage {
   getUpcomingShiftsForUser(userId: string): Promise<Array<Schedule & { location: Location | null; skillRole: SkillRole | null }>>;
   getActiveShiftForUser(userId: string, locationId: string): Promise<Schedule | null>;
   getSchedulesByLocationAndDateRange(locationId: string, startDate: Date, endDate: Date): Promise<Array<Schedule & { user: User | null; skillRole: SkillRole | null }>>;
+  getSchedulesByUserAndDateRange(userId: string, startDate: Date, endDate: Date): Promise<Schedule[]>;
   getSchedule(id: string): Promise<Schedule | undefined>;
   createSchedule(schedule: InsertSchedule): Promise<Schedule>;
   updateSchedule(id: string, schedule: Partial<InsertSchedule>): Promise<Schedule | undefined>;
@@ -354,6 +355,21 @@ export class DatabaseStorage implements IStorage {
       user: r.user,
       skillRole: r.skillRole,
     }));
+  }
+
+  async getSchedulesByUserAndDateRange(
+    userId: string,
+    startDate: Date,
+    endDate: Date
+  ): Promise<Schedule[]> {
+    return db.select()
+      .from(schedules)
+      .where(and(
+        eq(schedules.userId, userId),
+        sql`${schedules.startTime} >= ${startDate}`,
+        sql`${schedules.startTime} < ${endDate}`
+      ))
+      .orderBy(schedules.startTime);
   }
 
   async getSchedule(id: string): Promise<Schedule | undefined> {

@@ -192,6 +192,68 @@ function formatTime(minutes: number): string {
   return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
 }
 
+/**
+ * Check if adding a shift would exceed the employee's weekly hours limit.
+ * Returns null if within limit, or an error message if exceeded.
+ * @param userId - The employee's user ID
+ * @param shiftStart - Start time of the new shift
+ * @param shiftEnd - End time of the new shift
+ * @param excludeScheduleId - Optional schedule ID to exclude (for updates)
+ */
+async function checkWeeklyHoursLimit(
+  userId: string,
+  shiftStart: Date,
+  shiftEnd: Date,
+  excludeScheduleId?: string
+): Promise<string | null> {
+  const user = await storage.getUser(userId);
+  if (!user || !user.tenantId) {
+    return null; // Skip check if user not found
+  }
+
+  // Get the employee's weekly hours limit
+  let weeklyLimit: number;
+  if (user.useCompanyWeeklyLimit) {
+    const tenant = await storage.getTenant(user.tenantId);
+    weeklyLimit = tenant?.defaultWeeklyHoursLimit || 40;
+  } else {
+    weeklyLimit = user.maxWeeklyHours || 40;
+  }
+
+  // Calculate the start of the week (Monday) for the shift
+  const startOfWeek = new Date(shiftStart);
+  const dayOfWeek = startOfWeek.getDay();
+  const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+  startOfWeek.setDate(startOfWeek.getDate() - daysToMonday);
+  startOfWeek.setHours(0, 0, 0, 0);
+
+  const endOfWeek = new Date(startOfWeek);
+  endOfWeek.setDate(endOfWeek.getDate() + 7);
+
+  // Get all schedules for this user in this week
+  const schedules = await storage.getSchedulesByUserAndDateRange(userId, startOfWeek, endOfWeek);
+  
+  // Calculate total scheduled hours (excluding the one being updated if applicable)
+  let totalScheduledHours = 0;
+  for (const schedule of schedules) {
+    if (excludeScheduleId && schedule.id === excludeScheduleId) {
+      continue;
+    }
+    const duration = (new Date(schedule.endTime).getTime() - new Date(schedule.startTime).getTime()) / (1000 * 60 * 60);
+    totalScheduledHours += duration;
+  }
+
+  // Calculate duration of the new shift
+  const newShiftHours = (shiftEnd.getTime() - shiftStart.getTime()) / (1000 * 60 * 60);
+  const totalAfterAssignment = totalScheduledHours + newShiftHours;
+
+  if (totalAfterAssignment > weeklyLimit) {
+    return `Assigning this shift would exceed weekly hours limit. Current: ${totalScheduledHours.toFixed(1)}h, Shift: ${newShiftHours.toFixed(1)}h, Limit: ${weeklyLimit}h`;
+  }
+
+  return null;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -1158,6 +1220,12 @@ export async function registerRoutes(
         if (conflict) {
           return res.status(400).json({ error: conflict });
         }
+
+        // Check weekly hours limit
+        const weeklyConflict = await checkWeeklyHoursLimit(userId, shiftStart, shiftEnd);
+        if (weeklyConflict) {
+          return res.status(400).json({ error: weeklyConflict });
+        }
       }
 
       const schedule = await storage.createSchedule({
@@ -1217,6 +1285,12 @@ export async function registerRoutes(
         const conflict = await checkAvailabilityConflict(finalUserId, finalStartTime, finalEndTime);
         if (conflict) {
           return res.status(400).json({ error: conflict });
+        }
+
+        // Check weekly hours limit (exclude current schedule from calculation)
+        const weeklyConflict = await checkWeeklyHoursLimit(finalUserId, finalStartTime, finalEndTime, req.params.id);
+        if (weeklyConflict) {
+          return res.status(400).json({ error: weeklyConflict });
         }
       }
 
@@ -1525,18 +1599,21 @@ export async function registerRoutes(
 
   // ==================== TENANT SETTINGS ROUTES ====================
 
-  // Update tenant settings (availability permission)
+  // Update tenant settings (availability permission and weekly hours limit)
   app.patch("/api/tenant/settings", requireRole("tenant_admin"), async (req, res) => {
     try {
       if (!req.session.tenantId) {
         return res.status(400).json({ error: "No tenant associated" });
       }
       
-      const { availabilityEditPermission } = req.body;
+      const { availabilityEditPermission, defaultWeeklyHoursLimit } = req.body;
       
       const updateData: any = {};
       if (availabilityEditPermission && ["admin_only", "admin_manager", "admin_manager_employee"].includes(availabilityEditPermission)) {
         updateData.availabilityEditPermission = availabilityEditPermission;
+      }
+      if (typeof defaultWeeklyHoursLimit === "number" && defaultWeeklyHoursLimit > 0 && defaultWeeklyHoursLimit <= 168) {
+        updateData.defaultWeeklyHoursLimit = defaultWeeklyHoursLimit;
       }
       
       const updated = await storage.updateTenant(req.session.tenantId, updateData);
@@ -1560,6 +1637,7 @@ export async function registerRoutes(
       
       res.json({
         availabilityEditPermission: tenant.availabilityEditPermission,
+        defaultWeeklyHoursLimit: tenant.defaultWeeklyHoursLimit,
       });
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch tenant settings" });
