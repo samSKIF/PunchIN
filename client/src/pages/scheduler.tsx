@@ -987,29 +987,32 @@ export default function SchedulerPage() {
                 />
               </div>
 
-              <FormField
-                control={form.control}
-                name="skillRoleId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Role/Skill</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-skill-role">
-                          <SelectValue placeholder="No specific role" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="__none__">No specific role</SelectItem>
-                        {filteredSkillRolesForModal.map(role => (
-                          <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {/* Hide skill dropdown when creating from skill view since skill is already selected */}
+              {(!selectedCell?.skillRoleId || editingShift) && (
+                <FormField
+                  control={form.control}
+                  name="skillRoleId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Role/Skill</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-skill-role">
+                            <SelectValue placeholder="No specific role" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="__none__">No specific role</SelectItem>
+                          {filteredSkillRolesForModal.map(role => (
+                            <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
 
               <FormField
                 control={form.control}
