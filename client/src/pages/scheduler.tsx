@@ -403,8 +403,6 @@ export default function SchedulerPage() {
     
     const eligible = new Set<string>();
     const shiftSkillRoleId = activeShiftDragData.skillRoleId;
-    const shiftStartTime = activeShiftDragData.startTime;
-    const shiftEndTime = activeShiftDragData.endTime;
     const shiftDate = new Date(activeShiftDragData.shift.startTime);
     
     const skillsMap = new Map<string, string[]>();
@@ -423,7 +421,7 @@ export default function SchedulerPage() {
         }
       }
       
-      if (isEmployeeAvailableForShift(emp.id, shiftDate, shiftStartTime, shiftEndTime)) {
+      if (isEmployeeAvailableOnDate(emp.id, shiftDate)) {
         eligible.add(emp.id);
       }
     }
