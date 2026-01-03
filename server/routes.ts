@@ -1551,7 +1551,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "No tenant associated" });
       }
       
-      const { availabilityEditPermission, defaultWeeklyHoursLimit } = req.body;
+      const { availabilityEditPermission, defaultWeeklyHoursLimit, currency } = req.body;
       
       const updateData: any = {};
       if (availabilityEditPermission && ["admin_only", "admin_manager", "admin_manager_employee"].includes(availabilityEditPermission)) {
@@ -1559,6 +1559,9 @@ export async function registerRoutes(
       }
       if (typeof defaultWeeklyHoursLimit === "number" && defaultWeeklyHoursLimit > 0 && defaultWeeklyHoursLimit <= 168) {
         updateData.defaultWeeklyHoursLimit = defaultWeeklyHoursLimit;
+      }
+      if (currency && typeof currency === "string" && currency.length <= 10) {
+        updateData.currency = currency;
       }
       
       const updated = await storage.updateTenant(req.session.tenantId, updateData);
@@ -1583,6 +1586,7 @@ export async function registerRoutes(
       res.json({
         availabilityEditPermission: tenant.availabilityEditPermission,
         defaultWeeklyHoursLimit: tenant.defaultWeeklyHoursLimit,
+        currency: tenant.currency,
       });
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch tenant settings" });

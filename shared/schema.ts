@@ -20,6 +20,7 @@ export const tenants = pgTable("tenants", {
   subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("trial"),
   availabilityEditPermission: availabilityEditPermissionEnum("availability_edit_permission").notNull().default("admin_only"),
   defaultWeeklyHoursLimit: doublePrecision("default_weekly_hours_limit").notNull().default(40.0),
+  currency: text("currency").notNull().default("USD"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

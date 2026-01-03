@@ -53,6 +53,7 @@ const editEmployeeSchema = z.object({
   managerViewScope: z.enum(["OWN_TEAM", "ALL_EMPLOYEES"]).optional(),
   useCompanyWeeklyLimit: z.boolean().optional(),
   maxWeeklyHours: z.coerce.number().min(1).max(168).optional(),
+  hourlyRate: z.coerce.number().min(0).optional().nullable(),
 }).refine((data) => {
   if (data.role === "manager" && (!data.email || data.email === "")) {
     return false;
@@ -176,7 +177,7 @@ export default function EmployeeProfilePage() {
     queryKey: ["/api/skill-roles"],
   });
 
-  const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string; defaultWeeklyHoursLimit: number }>({
+  const { data: tenantSettings } = useQuery<{ availabilityEditPermission: string; defaultWeeklyHoursLimit: number; currency: string }>({
     queryKey: ["/api/tenant/settings"],
   });
 
@@ -280,6 +281,7 @@ export default function EmployeeProfilePage() {
       managerViewScope: "OWN_TEAM",
       useCompanyWeeklyLimit: true,
       maxWeeklyHours: 40,
+      hourlyRate: null,
     },
   });
 
@@ -303,6 +305,7 @@ export default function EmployeeProfilePage() {
         managerViewScope: (employee.managerViewScope || "OWN_TEAM") as "OWN_TEAM" | "ALL_EMPLOYEES",
         useCompanyWeeklyLimit: employee.useCompanyWeeklyLimit ?? true,
         maxWeeklyHours: employee.maxWeeklyHours || 40,
+        hourlyRate: employee.hourlyRate || null,
       });
       // Initialize selected skill roles
       if (employeeSkillRoles) {
@@ -686,7 +689,7 @@ export default function EmployeeProfilePage() {
                       {employee.hourlyRate && (
                         <div className="flex items-center gap-2">
                           <DollarSign className="h-4 w-4 text-muted-foreground" />
-                          <span>${employee.hourlyRate.toFixed(2)}/hr</span>
+                          <span>{tenantSettings?.currency || "USD"} {employee.hourlyRate.toFixed(2)}/hr</span>
                         </div>
                       )}
                       <div className="flex items-center gap-2">
@@ -1104,6 +1107,37 @@ export default function EmployeeProfilePage() {
                               />
                             </div>
                           </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editForm.control}
+                      name="hourlyRate"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Hourly Rate</FormLabel>
+                          <FormControl>
+                            <div className="flex items-center gap-2">
+                              <span className="text-muted-foreground">{tenantSettings?.currency || "USD"}</span>
+                              <Input 
+                                type="number" 
+                                min={0}
+                                step={0.01}
+                                placeholder="0.00"
+                                className="w-32"
+                                {...field}
+                                value={field.value ?? ""}
+                                onChange={(e) => field.onChange(e.target.value === "" ? null : parseFloat(e.target.value))}
+                                data-testid="input-edit-hourlyrate" 
+                              />
+                              <span className="text-sm text-muted-foreground">/hr</span>
+                            </div>
+                          </FormControl>
+                          <FormDescription>
+                            Employee's hourly wage rate
+                          </FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}

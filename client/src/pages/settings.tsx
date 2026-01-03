@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Settings as SettingsIcon, Users, Shield, Save, Clock } from "lucide-react";
+import { Settings as SettingsIcon, Users, Shield, Save, Clock, DollarSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,7 +15,26 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 interface TenantSettings {
   availabilityEditPermission: "admin_only" | "admin_manager" | "admin_manager_employee";
   defaultWeeklyHoursLimit: number;
+  currency: string;
 }
+
+const currencies = [
+  { code: "USD", name: "US Dollar", symbol: "$" },
+  { code: "EUR", name: "Euro", symbol: "\u20AC" },
+  { code: "GBP", name: "British Pound", symbol: "\u00A3" },
+  { code: "CAD", name: "Canadian Dollar", symbol: "C$" },
+  { code: "AUD", name: "Australian Dollar", symbol: "A$" },
+  { code: "JPY", name: "Japanese Yen", symbol: "\u00A5" },
+  { code: "CHF", name: "Swiss Franc", symbol: "CHF" },
+  { code: "CNY", name: "Chinese Yuan", symbol: "\u00A5" },
+  { code: "INR", name: "Indian Rupee", symbol: "\u20B9" },
+  { code: "AED", name: "UAE Dirham", symbol: "AED" },
+  { code: "SAR", name: "Saudi Riyal", symbol: "SAR" },
+  { code: "MXN", name: "Mexican Peso", symbol: "MX$" },
+  { code: "BRL", name: "Brazilian Real", symbol: "R$" },
+  { code: "KRW", name: "South Korean Won", symbol: "\u20A9" },
+  { code: "SGD", name: "Singapore Dollar", symbol: "S$" },
+];
 
 const permissionLabels = {
   admin_only: "Admin Only",
@@ -34,6 +53,7 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const [selectedPermission, setSelectedPermission] = useState<string | null>(null);
   const [weeklyHoursLimit, setWeeklyHoursLimit] = useState<number | null>(null);
+  const [selectedCurrency, setSelectedCurrency] = useState<string | null>(null);
 
   const isAdmin = user?.role === "tenant_admin";
 
@@ -54,6 +74,7 @@ export default function SettingsPage() {
       });
       setSelectedPermission(null);
       setWeeklyHoursLimit(null);
+      setSelectedCurrency(null);
     },
     onError: () => {
       toast({
@@ -66,9 +87,11 @@ export default function SettingsPage() {
 
   const currentPermission = selectedPermission ?? settings?.availabilityEditPermission ?? "admin_only";
   const currentWeeklyLimit = weeklyHoursLimit ?? settings?.defaultWeeklyHoursLimit ?? 40;
+  const currentCurrency = selectedCurrency ?? settings?.currency ?? "USD";
   const permissionChanged = selectedPermission !== null && selectedPermission !== settings?.availabilityEditPermission;
   const hoursChanged = weeklyHoursLimit !== null && weeklyHoursLimit !== settings?.defaultWeeklyHoursLimit;
-  const hasChanges = permissionChanged || hoursChanged;
+  const currencyChanged = selectedCurrency !== null && selectedCurrency !== settings?.currency;
+  const hasChanges = permissionChanged || hoursChanged || currencyChanged;
 
   const handleSave = () => {
     if (hasChanges) {
@@ -78,6 +101,9 @@ export default function SettingsPage() {
       }
       if (hoursChanged && weeklyHoursLimit !== null) {
         updates.defaultWeeklyHoursLimit = weeklyHoursLimit;
+      }
+      if (currencyChanged && selectedCurrency !== null) {
+        updates.currency = selectedCurrency;
       }
       updateSettingsMutation.mutate(updates);
     }
@@ -148,6 +174,64 @@ export default function SettingsPage() {
                     onClick={handleSave}
                     disabled={!hasChanges || updateSettingsMutation.isPending}
                     data-testid="button-save-settings"
+                  >
+                    {updateSettingsMutation.isPending ? (
+                      <LoadingSpinner className="h-4 w-4 mr-2" />
+                    ) : (
+                      <Save className="h-4 w-4 mr-2" />
+                    )}
+                    Save Changes
+                  </Button>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5" />
+              Currency
+            </CardTitle>
+            <CardDescription>
+              Set the currency used for displaying hourly rates and wages
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {isLoading ? (
+              <div className="flex justify-center py-8">
+                <LoadingSpinner />
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label>Company currency</Label>
+                  <Select
+                    value={currentCurrency}
+                    onValueChange={setSelectedCurrency}
+                  >
+                    <SelectTrigger className="w-64" data-testid="select-currency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {currencies.map((currency) => (
+                        <SelectItem key={currency.code} value={currency.code} data-testid={`option-currency-${currency.code.toLowerCase()}`}>
+                          {currency.symbol} - {currency.name} ({currency.code})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    This currency will be used when displaying employee hourly rates throughout the application.
+                  </p>
+                </div>
+
+                <div className="flex justify-end pt-4">
+                  <Button
+                    onClick={handleSave}
+                    disabled={!hasChanges || updateSettingsMutation.isPending}
+                    data-testid="button-save-currency-settings"
                   >
                     {updateSettingsMutation.isPending ? (
                       <LoadingSpinner className="h-4 w-4 mr-2" />
