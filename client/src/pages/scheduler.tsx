@@ -399,7 +399,7 @@ export default function SchedulerPage() {
   }, [employeesWithSkills, skillRoles]);
 
   const eligibleEmployeeIds = useMemo(() => {
-    if (!activeShiftDragData || !employeesWithSkills) return new Set<string>();
+    if (!activeShiftDragData || !employees) return new Set<string>();
     
     const eligible = new Set<string>();
     const shiftSkillRoleId = activeShiftDragData.skillRoleId;
@@ -407,9 +407,18 @@ export default function SchedulerPage() {
     const shiftEndTime = activeShiftDragData.endTime;
     const shiftDate = new Date(activeShiftDragData.shift.startTime);
     
-    for (const emp of employeesWithSkills) {
+    const skillsMap = new Map<string, string[]>();
+    if (employeesWithSkills) {
+      for (const emp of employeesWithSkills) {
+        skillsMap.set(emp.id, emp.skillRoleIds || []);
+      }
+    }
+    
+    for (const emp of employees) {
+      const empSkills = skillsMap.get(emp.id) || [];
+      
       if (shiftSkillRoleId) {
-        if (!emp.skillRoleIds.includes(shiftSkillRoleId)) {
+        if (!empSkills.includes(shiftSkillRoleId)) {
           continue;
         }
       }
@@ -420,7 +429,7 @@ export default function SchedulerPage() {
     }
     
     return eligible;
-  }, [activeShiftDragData, employeesWithSkills, availabilityData]);
+  }, [activeShiftDragData, employees, employeesWithSkills, availabilityData]);
 
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
