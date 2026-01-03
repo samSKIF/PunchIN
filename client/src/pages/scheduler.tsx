@@ -818,21 +818,25 @@ export default function SchedulerPage() {
                                   data-testid={`skill-cell-${role.id}-${i}`}
                                 >
                                   <div className="space-y-1 min-h-[60px]">
-                                    {shifts.map(shift => (
-                                      <div 
-                                        key={shift.id}
-                                        className={`text-xs p-1.5 rounded cursor-pointer ${shift.isPublished ? "bg-primary/10" : "bg-muted border border-dashed border-muted-foreground/30"}`}
-                                        onClick={(e) => handleShiftClick(shift, e)}
-                                        data-testid={`skill-shift-${shift.id}`}
-                                      >
-                                        <div className="font-medium truncate">
-                                          {shift.user?.fullName || "Open Shift"}
+                                    {shifts.map(shift => {
+                                      const skillColor = role.color || "#6366f1";
+                                      return (
+                                        <div 
+                                          key={shift.id}
+                                          className={`text-xs p-1.5 rounded cursor-pointer ${!shift.isPublished ? "border border-dashed border-muted-foreground/30" : ""}`}
+                                          style={{ backgroundColor: `${skillColor}20` }}
+                                          onClick={(e) => handleShiftClick(shift, e)}
+                                          data-testid={`skill-shift-${shift.id}`}
+                                        >
+                                          <div className="font-medium truncate">
+                                            {shift.user?.fullName || "Open Shift"}
+                                          </div>
+                                          <div className="text-muted-foreground">
+                                            {format(new Date(shift.startTime), "HH:mm")} - {format(new Date(shift.endTime), "HH:mm")}
+                                          </div>
                                         </div>
-                                        <div className="text-muted-foreground">
-                                          {format(new Date(shift.startTime), "HH:mm")} - {format(new Date(shift.endTime), "HH:mm")}
-                                        </div>
-                                      </div>
-                                    ))}
+                                      );
+                                    })}
                                     {shifts.length === 0 && !closed && (
                                       <div className="text-xs text-muted-foreground italic p-1 text-center">
                                         Click to add
