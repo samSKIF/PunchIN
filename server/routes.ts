@@ -1487,34 +1487,6 @@ export async function registerRoutes(
         endTime: a.endTime || null,
       }));
       
-      // Calculate total weekly hours from availability (handles overnight shifts)
-      const calculateTotalHours = (avail: typeof formattedAvailability) => {
-        return avail.reduce((total, day) => {
-          if (!day.isAvailable || !day.startTime || !day.endTime) return total;
-          const [startH, startM] = day.startTime.split(':').map(Number);
-          const [endH, endM] = day.endTime.split(':').map(Number);
-          const startMinutes = startH * 60 + startM;
-          let endMinutes = endH * 60 + endM;
-          // Handle overnight shift (e.g., 22:00 - 06:00)
-          if (endMinutes < startMinutes) {
-            endMinutes += 24 * 60; // Add 24 hours
-          }
-          const dayHours = (endMinutes - startMinutes) / 60;
-          return total + dayHours;
-        }, 0);
-      };
-      
-      const totalHours = calculateTotalHours(formattedAvailability);
-      const maxHours = employee.maxWeeklyHours || 40;
-      
-      if (totalHours > maxHours) {
-        return res.status(400).json({ 
-          error: `Total availability (${totalHours.toFixed(1)}h) exceeds maximum allowed weekly hours (${maxHours}h)`,
-          totalHours,
-          maxHours 
-        });
-      }
-      
       const created = await storage.setEmployeeAvailability(req.params.id, formattedAvailability);
       res.json(created);
     } catch (error) {
@@ -1562,33 +1534,6 @@ export async function registerRoutes(
         startTime: a.startTime || null,
         endTime: a.endTime || null,
       }));
-      
-      // Get employee's max weekly hours
-      const currentUser = await storage.getUser(req.session.userId!);
-      const maxHours = currentUser?.maxWeeklyHours || 40;
-      
-      // Calculate total weekly hours from availability (handles overnight shifts)
-      const totalHours = formattedAvailability.reduce((total, day) => {
-        if (!day.isAvailable || !day.startTime || !day.endTime) return total;
-        const [startH, startM] = day.startTime.split(':').map(Number);
-        const [endH, endM] = day.endTime.split(':').map(Number);
-        const startMinutes = startH * 60 + startM;
-        let endMinutes = endH * 60 + endM;
-        // Handle overnight shift (e.g., 22:00 - 06:00)
-        if (endMinutes < startMinutes) {
-          endMinutes += 24 * 60; // Add 24 hours
-        }
-        const dayHours = (endMinutes - startMinutes) / 60;
-        return total + dayHours;
-      }, 0);
-      
-      if (totalHours > maxHours) {
-        return res.status(400).json({ 
-          error: `Total availability (${totalHours.toFixed(1)}h) exceeds your maximum allowed weekly hours (${maxHours}h)`,
-          totalHours,
-          maxHours 
-        });
-      }
       
       const created = await storage.setEmployeeAvailability(req.session.userId!, formattedAvailability);
       res.json(created);
