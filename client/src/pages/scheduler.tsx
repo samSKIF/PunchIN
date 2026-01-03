@@ -20,36 +20,14 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import type { User, Location, SkillRole, Schedule, LocationOperatingHours, EmployeeAvailability } from "@shared/schema";
+import type { User, Location, SkillRole } from "@shared/schema";
 import { DndContext, DragOverlay, useDraggable, useDroppable, DragStartEvent, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
-
-const DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-interface ScheduleWithRelations extends Schedule {
-  user: User | null;
-  skillRole: SkillRole | null;
-}
-
-interface AvailabilityData {
-  operatingHours: LocationOperatingHours[];
-  employeeAvailability: Record<string, EmployeeAvailability[]>;
-}
-
-interface EmployeeWithSkills extends User {
-  skillRoleIds: string[];
-}
-
-interface DragData {
-  employeeId: string;
-  employeeName: string;
-  skillRoleId: string | null;
-}
-
-interface DropData {
-  date: Date;
-  userId: string | null;
-}
+import { ShiftCard } from "@/components/scheduler/shift-card";
+import { 
+  DAYS_OF_WEEK, DAY_LABELS, getDayOfWeekIndex,
+  type ScheduleWithRelations, type AvailabilityData, type EmployeeWithSkills, 
+  type DragData, type DropData, type ViewMode 
+} from "@/components/scheduler/types";
 
 const shiftSchema = z.object({
   userId: z.string().optional(),
@@ -60,12 +38,6 @@ const shiftSchema = z.object({
 });
 
 type ShiftFormData = z.infer<typeof shiftSchema>;
-
-function getDayOfWeekIndex(day: string): number {
-  return DAYS_OF_WEEK.indexOf(day as typeof DAYS_OF_WEEK[number]);
-}
-
-type ViewMode = "employee" | "skill";
 
 export default function SchedulerPage() {
   const { toast } = useToast();
@@ -1161,36 +1133,3 @@ function DroppableCell({
   );
 }
 
-function ShiftCard({ shift, onClick }: { shift: ScheduleWithRelations; onClick: (e: React.MouseEvent) => void }) {
-  const startTime = format(new Date(shift.startTime), "HH:mm");
-  const endTime = format(new Date(shift.endTime), "HH:mm");
-  const roleColor = shift.skillRole?.color || "#6366f1";
-  const isDraft = !shift.isPublished;
-
-  return (
-    <div
-      onClick={onClick}
-      className={`text-xs p-1.5 rounded-md border cursor-pointer ${isDraft ? "border-dashed opacity-75" : ""}`}
-      style={{ 
-        backgroundColor: `${roleColor}20`,
-        borderColor: roleColor,
-      }}
-      data-testid={`shift-card-${shift.id}`}
-    >
-      <div className="flex items-center gap-1 font-medium">
-        <Clock className="h-3 w-3" />
-        {startTime} - {endTime}
-      </div>
-      {shift.skillRole && (
-        <div className="mt-0.5 truncate" style={{ color: roleColor }}>
-          {shift.skillRole.name}
-        </div>
-      )}
-      {shift.user && !shift.userId && (
-        <div className="mt-0.5 text-muted-foreground truncate">
-          Unassigned
-        </div>
-      )}
-    </div>
-  );
-}

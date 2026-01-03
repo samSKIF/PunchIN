@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, pgEnum, doublePrecision, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, pgEnum, doublePrecision, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -47,7 +47,14 @@ export const users = pgTable("users", {
   identityDocumentUrl: text("identity_document_url"),
   managerViewScope: managerViewScopeEnum("manager_view_scope").default("OWN_TEAM"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  // Indexes for multi-tenant queries
+  index("users_tenant_id_idx").on(table.tenantId),
+  index("users_tenant_role_idx").on(table.tenantId, table.role),
+  index("users_tenant_active_idx").on(table.tenantId, table.isActive),
+  // Unique username per tenant (tenant-scoped uniqueness)
+  uniqueIndex("users_tenant_username_idx").on(table.tenantId, table.username),
+]);
 
 // Time entries table - tracks clock in/out and breaks
 export const timeEntries = pgTable("time_entries", {
@@ -63,7 +70,14 @@ export const timeEntries = pgTable("time_entries", {
   punchInLong: doublePrecision("punch_in_long"),
   locationId: varchar("location_id").references(() => locations.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  // Indexes for time entry queries
+  index("time_entries_tenant_idx").on(table.tenantId),
+  index("time_entries_user_idx").on(table.userId),
+  index("time_entries_tenant_user_idx").on(table.tenantId, table.userId),
+  index("time_entries_clock_in_idx").on(table.clockInTime),
+  index("time_entries_status_idx").on(table.status),
+]);
 
 // Schedules table - for shift planning
 export const schedules = pgTable("schedules", {
@@ -77,7 +91,15 @@ export const schedules = pgTable("schedules", {
   notes: text("notes"),
   isPublished: boolean("is_published").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  // Indexes for schedule queries
+  index("schedules_tenant_idx").on(table.tenantId),
+  index("schedules_user_idx").on(table.userId),
+  index("schedules_location_idx").on(table.locationId),
+  index("schedules_start_time_idx").on(table.startTime),
+  index("schedules_tenant_location_idx").on(table.tenantId, table.locationId),
+  index("schedules_tenant_published_idx").on(table.tenantId, table.isPublished),
+]);
 
 // Locations table - for geofencing
 export const locations = pgTable("locations", {
@@ -89,7 +111,9 @@ export const locations = pgTable("locations", {
   longitude: doublePrecision("longitude").notNull(),
   radius: integer("radius").notNull().default(50),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  index("locations_tenant_idx").on(table.tenantId),
+]);
 
 // Integrations table - for future HR tools
 export const integrations = pgTable("integrations", {
@@ -109,7 +133,9 @@ export const skillRoles = pgTable("skill_roles", {
   description: text("description"),
   color: text("color").default("#6366f1"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  index("skill_roles_tenant_idx").on(table.tenantId),
+]);
 
 // User skill roles junction table - many-to-many relationship
 export const userSkillRoles = pgTable("user_skill_roles", {
@@ -117,7 +143,12 @@ export const userSkillRoles = pgTable("user_skill_roles", {
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   skillRoleId: varchar("skill_role_id").notNull().references(() => skillRoles.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  index("user_skill_roles_user_idx").on(table.userId),
+  index("user_skill_roles_skill_idx").on(table.skillRoleId),
+  // Unique constraint to prevent duplicate assignments
+  uniqueIndex("user_skill_roles_unique_idx").on(table.userId, table.skillRoleId),
+]);
 
 // Location operating hours - defines when a location is open each day
 export const locationOperatingHours = pgTable("location_operating_hours", {

@@ -62,3 +62,42 @@ export function getSafeUser(user: User): Omit<User, "passwordHash" | "pinHash"> 
   const { passwordHash, pinHash, ...safeUser } = user;
   return safeUser;
 }
+
+// Middleware to ensure tenant is set in session (for tenant-scoped routes)
+export function requireTenant(req: Request, res: Response, next: NextFunction) {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: "Authentication required" });
+  }
+  if (!req.session.tenantId) {
+    return res.status(403).json({ error: "Tenant context required" });
+  }
+  next();
+}
+
+// Helper to verify a resource belongs to the session's tenant
+// Returns true if resource is valid and belongs to the tenant
+export function verifyTenantAccess(
+  resource: { tenantId: string | null } | null | undefined,
+  sessionTenantId: string | null | undefined
+): boolean {
+  if (!resource) return false;
+  if (!sessionTenantId) return false;
+  return resource.tenantId === sessionTenantId;
+}
+
+// Combined middleware for auth + role + tenant
+export function requireRoleWithTenant(...allowedRoles: UserRole[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    if (!req.session.role || !allowedRoles.includes(req.session.role)) {
+      return res.status(403).json({ error: "Insufficient permissions" });
+    }
+    // Super admins don't need tenant context
+    if (req.session.role !== "super_admin" && !req.session.tenantId) {
+      return res.status(403).json({ error: "Tenant context required" });
+    }
+    next();
+  };
+}

@@ -1,10 +1,12 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
+import pgSession from "connect-pg-simple";
+import pg from "pg";
 import { storage } from "./storage";
 import { 
   hashPassword, verifyPassword, hashPin, verifyPin, generatePin,
-  requireAuth, requireRole, getSafeUser 
+  requireAuth, requireRole, requireTenant, requireRoleWithTenant, verifyTenantAccess, getSafeUser 
 } from "./auth";
 import { adminLoginSchema, employeeLoginSchema, employeePasswordLoginSchema, superAdminLoginSchema } from "@shared/schema";
 import { z } from "zod";
@@ -15,6 +17,12 @@ import {
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
 import type { AuthenticatorTransportFuture } from "@simplewebauthn/types";
+
+// PostgreSQL session store configuration
+const PostgresStore = pgSession(session);
+const sessionPool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+});
 
 // WebAuthn configuration
 const RP_NAME = "PunchPlex";
@@ -62,9 +70,14 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // Session middleware
+  // Session middleware with PostgreSQL store for persistence across restarts
   app.use(
     session({
+      store: new PostgresStore({
+        pool: sessionPool,
+        tableName: "session", // Table will be auto-created if it doesn't exist
+        createTableIfMissing: true,
+      }),
       secret: process.env.SESSION_SECRET || "workpunch-session-secret-change-in-production",
       resave: false,
       saveUninitialized: false,
@@ -72,6 +85,7 @@ export async function registerRoutes(
         secure: process.env.NODE_ENV === "production",
         httpOnly: true,
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
+        sameSite: "lax",
       },
     })
   );

@@ -7,31 +7,92 @@ PunchPlex is a B2B multi-tenant SaaS platform designed for time tracking and HR 
 I want iterative development. Ask before making major changes. I prefer detailed explanations for complex features. Do not make changes to the file `design_guidelines.md`.
 
 ## System Architecture
-PunchPlex is built with a modern web stack:
-- **Frontend**: React (Vite) with Tailwind CSS and Shadcn UI for a responsive and mobile-first user experience, especially for the employee-facing `/punch` interface.
-- **Backend**: Node.js with Express and TypeScript for a robust API.
-- **Database**: PostgreSQL, managed with Drizzle ORM, enforcing multi-tenancy through a `tenant_id` on relevant tables.
-- **Authentication**: Custom session-based authentication supporting both password and auto-generated PINs, and WebAuthn (biometric) for employees.
 
-The system supports three primary user roles:
-- **Super Admin**: Manages all tenants and creates new ones, accessible via `/super-admin`.
-- **Tenant Admin**: Manages employees and settings within their specific company, accessible via `/admin`.
-- **Employee**: Clocks in/out, manages breaks, views schedules, and updates personal information, accessible via `/punch`.
+### Technology Stack
+- **Frontend**: React 18 with Vite, Tailwind CSS, and Shadcn UI
+- **Backend**: Node.js with Express and TypeScript
+- **Database**: PostgreSQL with Drizzle ORM
+- **Session Storage**: PostgreSQL-backed sessions (connect-pg-simple)
+- **Authentication**: Session-based with password, PIN, and WebAuthn (biometric) support
 
-Key architectural decisions and features include:
-- **Multi-Tenancy**: All data is isolated by `tenant_id`, ensuring data security and separation between companies.
-- **Role-Based Access Control (RBAC)**: Different functionalities and data views are enforced based on the user's role (Super Admin, Tenant Admin, Employee, Manager).
-- **Employee Management**: Comprehensive employee profiles including personal details, identification, work & role information (e.g., `maxWeeklyHours`), and file uploads for profile pictures and ID documents.
-- **Time Tracking**: Core clock-in/out and break management, with schedule-based clock-in restrictions for employees.
-- **Scheduling (Roster View)**: A visual drag-and-drop scheduler allows Tenant Admins/Managers to create, assign, and publish shifts, with availability and skill role validations. Supports draft mode for shifts.
-- **Skill Roles System**: Allows employees to be assigned multiple skills, which are utilized in scheduling and reporting.
-- **Advanced Employee Authentication**: Supports PIN, Password, and WebAuthn (biometric) logins for employees, with a secure credential management system.
-- **Reporting**: A dedicated reports section provides insights into scheduled vs. actual hours, on-time arrivals, and labor by skill, with date range filtering.
-- **UI/UX**: Emphasis on a mobile-first design for the employee punch interface, using Shadcn UI components for a consistent and modern look. The admin dashboard features real-time tracking cards and intuitive navigation.
+### Directory Structure
+```
+├── client/src/
+│   ├── components/
+│   │   ├── ui/              # Shadcn UI components
+│   │   ├── scheduler/       # Scheduler-specific components
+│   │   ├── admin-layout.tsx # Admin dashboard layout wrapper
+│   │   └── admin-sidebar.tsx # Admin navigation sidebar
+│   ├── pages/               # Route pages
+│   ├── lib/                 # Utilities and context
+│   └── hooks/               # Custom React hooks
+├── server/
+│   ├── routes.ts            # API route definitions
+│   ├── storage.ts           # Database access layer (IStorage interface)
+│   ├── auth.ts              # Authentication utilities and middleware
+│   └── index.ts             # Express server setup
+└── shared/
+    └── schema.ts            # Drizzle ORM schema and types
+```
+
+### User Roles
+1. **Super Admin**: Manages all tenants, creates new companies (no tenant_id)
+2. **Tenant Admin**: Manages employees and settings for their company
+3. **Manager**: Manages team schedules and views reports
+4. **Employee**: Clocks in/out, views schedules, manages availability
+
+### Key Features
+- **Multi-Tenancy**: All data isolated by `tenant_id` with database indexes for performance
+- **Dual-View Scheduler**: Toggle between "By Employee" and "By Skill" views
+- **WebAuthn (Biometric)**: Face ID/Touch ID support for employee login
+- **Skill Roles System**: Assign multiple skills to employees for scheduling
+- **Location-Based Time Tracking**: Geofencing support with operating hours
+
+### Database Schema Key Tables
+- `tenants`: Company accounts with subscription status
+- `users`: All users with role-based access (tenant_id nullable for super_admin)
+- `schedules`: Shift assignments with skill roles
+- `time_entries`: Clock in/out records with break tracking
+- `skill_roles`: Skills that employees can have
+- `user_skill_roles`: Many-to-many junction for employee skills
+- `employee_availability`: Weekly availability patterns
+- `location_operating_hours`: Location business hours
+
+### Security Features
+- PostgreSQL-backed session storage (survives server restarts)
+- Tenant isolation verified on all data access
+- Role-based middleware (requireAuth, requireRole, requireTenant)
+- Password hashing with bcrypt
+- WebAuthn credentials with counter for replay protection
+
+### API Patterns
+- All routes use session-based authentication
+- Tenant data accessed via `req.session.tenantId`
+- Validation with Zod schemas from drizzle-zod
+- Error responses: `{ error: "message" }` format
+
+### Frontend Patterns
+- TanStack Query v5 for data fetching (object form only)
+- wouter for routing
+- react-hook-form with zodResolver for forms
+- Shadcn UI components with custom theme
 
 ## External Dependencies
-- **PostgreSQL**: Primary database for all application data.
-- **Object Storage**: Used for persistent storage of uploaded files like profile pictures and identity documents.
-- **@simplewebauthn/server & @simplewebauthn/browser**: Libraries used for implementing WebAuthn (biometric) authentication.
-- **@dnd-kit**: Library for accessible drag-and-drop functionality in the scheduler.
-- **express-session**: Middleware for session-based authentication.
+- **PostgreSQL**: Primary database with indexed multi-tenant queries
+- **Object Storage**: Profile pictures and identity documents
+- **@simplewebauthn/server & browser**: WebAuthn biometric authentication
+- **@dnd-kit**: Drag-and-drop for scheduler
+- **connect-pg-simple**: PostgreSQL session store
+- **express-session**: Session management
+
+## Recent Changes
+- Added PostgreSQL-backed session storage for persistence
+- Added tenant security middleware (requireTenant, verifyTenantAccess)
+- Added database indexes for multi-tenant query performance
+- Extracted scheduler components to client/src/components/scheduler/
+- Added unique constraint on username per tenant
+
+## Development Notes
+- Run `npm run db:push` to sync schema changes
+- Sessions table auto-created by connect-pg-simple
+- Check design_guidelines.md for UI/UX standards
