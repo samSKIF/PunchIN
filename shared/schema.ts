@@ -19,6 +19,7 @@ export const tenants = pgTable("tenants", {
   companyCode: text("company_code").notNull().unique(),
   subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("trial"),
   availabilityEditPermission: availabilityEditPermissionEnum("availability_edit_permission").notNull().default("admin_only"),
+  defaultWeeklyHoursLimit: doublePrecision("default_weekly_hours_limit").notNull().default(40.0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -36,7 +37,8 @@ export const users = pgTable("users", {
   isActive: boolean("is_active").notNull().default(true),
   jobTitle: text("job_title"),
   hourlyRate: doublePrecision("hourly_rate"),
-  maxWeeklyHours: doublePrecision("max_weekly_hours").default(40.0),
+  maxWeeklyHours: doublePrecision("max_weekly_hours"),
+  useCompanyWeeklyLimit: boolean("use_company_weekly_limit").notNull().default(true),
   overtimeAllowed: boolean("overtime_allowed").notNull().default(false),
   canEditOwnTimesheets: boolean("can_edit_own_timesheets").notNull().default(false),
   canManageSchedules: boolean("can_manage_schedules").notNull().default(false),
