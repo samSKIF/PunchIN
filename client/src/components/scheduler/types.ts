@@ -20,6 +20,15 @@ export interface DragData {
   skillRoleId: string | null;
 }
 
+export interface ShiftDragData {
+  type: "shift";
+  shiftId: string;
+  shift: ScheduleWithRelations;
+  skillRoleId: string | null;
+  startTime: string;
+  endTime: string;
+}
+
 export interface DropData {
   date: Date;
   userId: string | null;

@@ -23,10 +23,11 @@ import { z } from "zod";
 import type { User, Location, SkillRole } from "@shared/schema";
 import { DndContext, DragOverlay, useDraggable, useDroppable, DragStartEvent, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
 import { ShiftCard } from "@/components/scheduler/shift-card";
+import { DraggableShift } from "@/components/scheduler/draggable-shift";
 import { 
   DAYS_OF_WEEK, DAY_LABELS, getDayOfWeekIndex,
   type ScheduleWithRelations, type AvailabilityData, type EmployeeWithSkills, 
-  type DragData, type DropData, type ViewMode 
+  type DragData, type DropData, type ViewMode, type ShiftDragData 
 } from "@/components/scheduler/types";
 
 const shiftSchema = z.object({
@@ -50,6 +51,7 @@ export default function SchedulerPage() {
   const [editingShift, setEditingShift] = useState<ScheduleWithRelations | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ date: Date; userId: string | null; skillRoleId?: string | null } | null>(null);
   const [activeDragData, setActiveDragData] = useState<DragData | null>(null);
+  const [activeShiftDragData, setActiveShiftDragData] = useState<ShiftDragData | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("employee");
 
   const sensors = useSensors(
@@ -262,6 +264,23 @@ export default function SchedulerPage() {
     },
   });
 
+  const reassignShiftMutation = useMutation({
+    mutationFn: async ({ shiftId, userId }: { shiftId: string; userId: string | null }) => {
+      const res = await apiRequest("PATCH", `/api/scheduler/shifts/${shiftId}`, {
+        userId: userId,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler"] });
+      toast({ title: "Shift reassigned" });
+    },
+    onError: (error: any) => {
+      const message = error?.message || "Failed to reassign shift";
+      toast({ title: "Cannot reassign shift", description: message, variant: "destructive" });
+    },
+  });
+
 
   const getSchedulesForCell = (userId: string | null, date: Date): ScheduleWithRelations[] => {
     if (!schedules) return [];
@@ -379,23 +398,86 @@ export default function SchedulerPage() {
     return grouped;
   }, [employeesWithSkills, skillRoles]);
 
+  const eligibleEmployeeIds = useMemo(() => {
+    if (!activeShiftDragData || !employeesWithSkills) return new Set<string>();
+    
+    const eligible = new Set<string>();
+    const shiftSkillRoleId = activeShiftDragData.skillRoleId;
+    const shiftStartTime = activeShiftDragData.startTime;
+    const shiftEndTime = activeShiftDragData.endTime;
+    const shiftDate = new Date(activeShiftDragData.shift.startTime);
+    
+    for (const emp of employeesWithSkills) {
+      if (shiftSkillRoleId) {
+        if (!emp.skillRoleIds.includes(shiftSkillRoleId)) {
+          continue;
+        }
+      }
+      
+      if (isEmployeeAvailableForShift(emp.id, shiftDate, shiftStartTime, shiftEndTime)) {
+        eligible.add(emp.id);
+      }
+    }
+    
+    return eligible;
+  }, [activeShiftDragData, employeesWithSkills, availabilityData]);
+
   const handleDragStart = (event: DragStartEvent) => {
-    const dragData = event.active.data.current as DragData | undefined;
-    if (dragData) {
-      setActiveDragData(dragData);
+    const data = event.active.data.current;
+    if (data?.type === "shift") {
+      setActiveShiftDragData(data as ShiftDragData);
+      setActiveDragData(null);
+    } else if (data?.employeeId) {
+      setActiveDragData(data as DragData);
+      setActiveShiftDragData(null);
     }
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
+    const wasShiftDrag = !!activeShiftDragData;
     setActiveDragData(null);
+    setActiveShiftDragData(null);
     
     if (!over) return;
     
-    const dragData = active.data.current as DragData | undefined;
     const dropData = over.data.current as DropData | undefined;
+    if (!dropData) return;
     
-    if (!dragData || !dropData) return;
+    if (wasShiftDrag && activeShiftDragData) {
+      const targetUserId = dropData.userId;
+      
+      if (targetUserId === activeShiftDragData.shift.userId) {
+        return;
+      }
+      
+      if (targetUserId && !eligibleEmployeeIds.has(targetUserId)) {
+        const hasSkill = employeesWithSkills?.find(e => e.id === targetUserId)?.skillRoleIds.includes(activeShiftDragData.skillRoleId || "");
+        if (activeShiftDragData.skillRoleId && !hasSkill) {
+          toast({
+            title: "Missing skill",
+            description: "This employee does not have the required skill for this shift.",
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Employee unavailable",
+            description: "This employee is not available during this shift time.",
+            variant: "destructive",
+          });
+        }
+        return;
+      }
+      
+      reassignShiftMutation.mutate({
+        shiftId: activeShiftDragData.shiftId,
+        userId: targetUserId,
+      });
+      return;
+    }
+    
+    const dragData = active.data.current as DragData | undefined;
+    if (!dragData) return;
     
     const isAvailable = isEmployeeAvailableOnDate(dragData.employeeId, dropData.date);
     if (!isAvailable) {
@@ -703,12 +785,13 @@ export default function SchedulerPage() {
                                 date={day}
                                 userId={null}
                                 closed={closed}
-                                isDragActive={!!activeDragData}
+                                isDragActive={!!activeDragData || !!activeShiftDragData}
                                 isAvailable={activeDragData ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) : true}
+                                isEligible={activeShiftDragData ? true : undefined}
                                 onClick={() => !closed && handleCellClick(day, null)}
                               >
                                 {shifts.map(shift => (
-                                  <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                                  <DraggableShift key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
                                 ))}
                               </DroppableCell>
                             );
@@ -719,10 +802,24 @@ export default function SchedulerPage() {
                           const scheduledHours = getScheduledHours(emp.id);
                           const maxHours = emp.maxWeeklyHours || 40;
                           const empUnavailable = (dayIndex: number) => isEmployeeUnavailable(emp.id, dayIndex);
+                          const isEligibleEmployee = activeShiftDragData ? eligibleEmployeeIds.has(emp.id) : undefined;
+                          
+                          let employeeCellClass = "p-2 text-sm border-r border-b transition-colors ";
+                          if (isEligibleEmployee === true) {
+                            employeeCellClass += "bg-green-500/10";
+                          } else if (isEligibleEmployee === false) {
+                            employeeCellClass += "bg-destructive/10 opacity-50";
+                          }
+                          
                           return (
                             <tr key={emp.id} className="group">
-                              <td className="p-2 text-sm border-r border-b">
-                                <div className="font-medium">{emp.fullName}</div>
+                              <td className={employeeCellClass}>
+                                <div className="font-medium flex items-center gap-2">
+                                  {isEligibleEmployee === true && (
+                                    <span className="w-2 h-2 rounded-full bg-green-500 shrink-0" />
+                                  )}
+                                  {emp.fullName}
+                                </div>
                                 <div className="text-xs text-muted-foreground">
                                   {scheduledHours.toFixed(1)}/{maxHours}h
                                 </div>
@@ -734,6 +831,9 @@ export default function SchedulerPage() {
                                 const dragIsAvailable = activeDragData 
                                   ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) 
                                   : true;
+                                const isEligibleForShiftDrop = activeShiftDragData 
+                                  ? eligibleEmployeeIds.has(emp.id) 
+                                  : undefined;
 
                                 return (
                                   <DroppableCell 
@@ -742,13 +842,14 @@ export default function SchedulerPage() {
                                     date={day}
                                     userId={emp.id}
                                     closed={closed}
-                                    isDragActive={!!activeDragData}
+                                    isDragActive={!!activeDragData || !!activeShiftDragData}
                                     isAvailable={dragIsAvailable}
+                                    isEligible={isEligibleForShiftDrop}
                                     onClick={() => handleCellClick(day, emp.id)}
                                     unavailable={unavailable}
                                   >
                                     {shifts.map(shift => (
-                                      <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                                      <DraggableShift key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
                                     ))}
                                     {unavailable && shifts.length === 0 && (
                                       <div className="text-xs text-muted-foreground italic p-1">Unavailable</div>
@@ -1030,6 +1131,24 @@ export default function SchedulerPage() {
             {activeDragData.employeeName}
           </div>
         )}
+        {activeShiftDragData && (
+          <div 
+            className="p-2 rounded-md shadow-lg text-sm border"
+            style={{ 
+              backgroundColor: activeShiftDragData.shift.skillRole?.color ? `${activeShiftDragData.shift.skillRole.color}40` : "#6366f140",
+              borderColor: activeShiftDragData.shift.skillRole?.color || "#6366f1",
+            }}
+          >
+            <div className="font-medium">
+              {activeShiftDragData.startTime} - {activeShiftDragData.endTime}
+            </div>
+            {activeShiftDragData.shift.skillRole && (
+              <div className="text-xs" style={{ color: activeShiftDragData.shift.skillRole.color || "#6366f1" }}>
+                {activeShiftDragData.shift.skillRole.name}
+              </div>
+            )}
+          </div>
+        )}
       </DragOverlay>
       </DndContext>
     </AdminLayout>
@@ -1084,6 +1203,7 @@ function DroppableCell({
   closed, 
   isDragActive,
   isAvailable,
+  isEligible,
   onClick, 
   children,
   unavailable = false,
@@ -1094,6 +1214,7 @@ function DroppableCell({
   closed: boolean;
   isDragActive: boolean;
   isAvailable: boolean;
+  isEligible?: boolean;
   onClick: () => void;
   children: React.ReactNode;
   unavailable?: boolean;
@@ -1104,11 +1225,17 @@ function DroppableCell({
     disabled: closed,
   });
 
-  let cellClass = "p-1 border-b min-h-[60px] align-top ";
+  let cellClass = "p-1 border-b min-h-[60px] align-top transition-colors ";
   if (closed) {
     cellClass += "bg-muted-foreground/20";
   } else if (isDragActive) {
-    if (isAvailable) {
+    if (isEligible !== undefined) {
+      if (isEligible) {
+        cellClass += isOver ? "bg-green-500/30 ring-2 ring-green-500" : "bg-green-500/10 ring-1 ring-green-500/50";
+      } else {
+        cellClass += "bg-destructive/10 opacity-50";
+      }
+    } else if (isAvailable) {
       cellClass += isOver ? "bg-primary/20 ring-2 ring-primary" : "bg-primary/5";
     } else {
       cellClass += "bg-destructive/10 opacity-50";
