@@ -403,9 +403,9 @@ export default function SchedulerPage() {
     
     const eligible = new Set<string>();
     const shiftSkillRoleId = activeShiftDragData.skillRoleId;
-    const shiftStartTime = activeShiftDragData.startTime;
-    const shiftEndTime = activeShiftDragData.endTime;
-    const shiftDate = new Date(activeShiftDragData.shift.startTime);
+    const shift = activeShiftDragData.shift;
+    const shiftStartDate = new Date(shift.startTime);
+    const shiftEndDate = new Date(shift.endTime);
     
     const skillsMap = new Map<string, string[]>();
     if (employeesWithSkills) {
@@ -419,9 +419,41 @@ export default function SchedulerPage() {
       return h * 60 + m;
     };
     
-    const shiftStart = toMinutes(shiftStartTime);
-    const shiftEnd = toMinutes(shiftEndTime);
-    const shiftIsOvernight = shiftEnd < shiftStart;
+    const shiftStartMinutes = shiftStartDate.getHours() * 60 + shiftStartDate.getMinutes();
+    let shiftEndMinutes = shiftEndDate.getHours() * 60 + shiftEndDate.getMinutes();
+    
+    const shiftSpansMidnight = shiftEndDate.getDate() !== shiftStartDate.getDate();
+    if (shiftSpansMidnight) {
+      shiftEndMinutes += 24 * 60;
+    }
+    
+    const dayIndex = shiftStartDate.getDay();
+    const prevDayIndex = (dayIndex + 6) % 7;
+    const dayName = DAYS_OF_WEEK[(dayIndex + 6) % 7];
+    const prevDayName = DAYS_OF_WEEK[(prevDayIndex + 6) % 7];
+    
+    const fitsInWindow = (
+      avail: { isAvailable: boolean; startTime: string | null; endTime: string | null } | undefined,
+      isFromPrevDay: boolean
+    ): boolean => {
+      if (!avail || !avail.isAvailable) return false;
+      if (!avail.startTime || !avail.endTime) return true;
+      
+      let availStartMinutes = toMinutes(avail.startTime);
+      let availEndMinutes = toMinutes(avail.endTime);
+      
+      const availSpansOvernight = availEndMinutes <= availStartMinutes;
+      if (availSpansOvernight) {
+        availEndMinutes += 24 * 60;
+      }
+      
+      if (isFromPrevDay && availSpansOvernight) {
+        availStartMinutes = 0;
+        availEndMinutes = toMinutes(avail.endTime);
+      }
+      
+      return shiftStartMinutes >= availStartMinutes && shiftEndMinutes <= availEndMinutes;
+    };
     
     for (const emp of employees) {
       const empSkills = skillsMap.get(emp.id) || [];
@@ -443,41 +475,17 @@ export default function SchedulerPage() {
         continue;
       }
       
-      const dayIndex = (getDay(shiftDate) + 6) % 7;
-      const dayName = DAYS_OF_WEEK[dayIndex];
       const dayAvail = availability.find(a => a.dayOfWeek === dayName);
+      const prevDayAvail = availability.find(a => a.dayOfWeek === prevDayName);
       
-      if (!dayAvail || !dayAvail.isAvailable) {
-        continue;
-      }
-      
-      if (!dayAvail.startTime || !dayAvail.endTime) {
+      if (fitsInWindow(dayAvail, false)) {
         eligible.add(emp.id);
         continue;
       }
       
-      const availStart = toMinutes(dayAvail.startTime);
-      const availEnd = toMinutes(dayAvail.endTime);
-      const availIsOvernight = availEnd < availStart;
-      
-      let isEligible = false;
-      
-      if (!shiftIsOvernight) {
-        if (!availIsOvernight) {
-          isEligible = shiftStart >= availStart && shiftEnd <= availEnd;
-        } else {
-          isEligible = shiftStart >= availStart || shiftEnd <= availEnd;
-        }
-      } else {
-        if (availIsOvernight) {
-          isEligible = shiftStart >= availStart && shiftEnd <= availEnd;
-        } else {
-          isEligible = shiftStart >= availStart && shiftStart <= availEnd;
-        }
-      }
-      
-      if (isEligible) {
+      if (shiftStartMinutes < 12 * 60 && fitsInWindow(prevDayAvail, true)) {
         eligible.add(emp.id);
+        continue;
       }
     }
     
