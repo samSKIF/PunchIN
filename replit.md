@@ -96,3 +96,47 @@ I want iterative development. Ask before making major changes. I prefer detailed
 - Run `npm run db:push` to sync schema changes
 - Sessions table auto-created by connect-pg-simple
 - Check design_guidelines.md for UI/UX standards
+
+## Developer Handoff Guide
+
+### Getting Started
+1. Clone the repository and run `npm install`
+2. Set up PostgreSQL database (DATABASE_URL environment variable)
+3. Run `npm run db:push` to create database schema
+4. Run `npm run dev` to start the development server
+
+### Key Files to Understand
+- `shared/schema.ts` - Database schema with Drizzle ORM, defines all tables and types
+- `shared/api-types.ts` - TypeScript interfaces for API request/response types
+- `server/auth.ts` - Authentication middleware and password/PIN hashing utilities
+- `server/routes.ts` - All API endpoints (~2000 lines, well-organized by feature)
+- `server/storage.ts` - Database access layer implementing IStorage interface
+- `client/src/lib/auth-context.tsx` - React context for authentication state
+
+### Multi-Tenancy Architecture
+All tenant-scoped data is isolated by `tenant_id`. The pattern used:
+1. Session stores `tenantId` after login
+2. Routes use `req.session.tenantId` to filter queries
+3. Before returning/modifying data, verify `resource.tenantId === req.session.tenantId`
+
+### Authentication Flow
+1. **Super Admin**: Username/password login, no tenant context
+2. **Tenant Admin/Manager**: Email/password login, tenant derived from user record
+3. **Employee**: Company code + username + PIN/password/biometric
+
+### WebAuthn (Biometric) Implementation
+- Uses `@simplewebauthn/server` and `@simplewebauthn/browser`
+- Challenge tokens stored in memory with 5-minute expiry
+- Credentials stored in `webauthn_credentials` table with counter for replay protection
+
+### Testing Recommendations
+- Add integration tests for cross-tenant access (ensure isolation)
+- Add unit tests for authentication middleware
+- Test WebAuthn flow with physical devices
+
+### Production Considerations
+- Set `SESSION_SECRET` environment variable to a secure random value
+- Enable `secure: true` for cookies in production
+- Consider adding rate limiting middleware
+- Set up database connection pooling (already configured)
+- Monitor session table size and implement cleanup
