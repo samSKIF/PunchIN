@@ -98,6 +98,78 @@ function getAndDeleteChallenge(token: string): { challenge: string; userId: stri
 
 import crypto from "crypto";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import type { EmployeeAvailability } from "@shared/schema";
+
+// Day of week mapping for availability check
+const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+
+/**
+ * Check if a shift conflicts with an employee's availability.
+ * Returns null if no conflict, or an error message describing the conflict.
+ * Handles overnight availability windows (e.g., 22:00-06:00) and shifts spanning midnight.
+ */
+async function checkAvailabilityConflict(
+  userId: string,
+  shiftStart: Date,
+  shiftEnd: Date
+): Promise<string | null> {
+  const availability = await storage.getEmployeeAvailability(userId);
+  if (availability.length === 0) {
+    // No availability set means available all the time
+    return null;
+  }
+
+  // Get the day of week for the shift start
+  const dayOfWeek = DAY_NAMES[shiftStart.getDay()];
+  const dayAvailability = availability.find(a => a.dayOfWeek === dayOfWeek);
+
+  if (!dayAvailability) {
+    // No availability record for this day - treat as unavailable
+    return `Employee is not available on ${dayOfWeek}`;
+  }
+
+  if (!dayAvailability.isAvailable) {
+    return `Employee is not available on ${dayOfWeek}`;
+  }
+
+  // Check time range if specified
+  if (dayAvailability.startTime && dayAvailability.endTime) {
+    const shiftStartMinutes = shiftStart.getHours() * 60 + shiftStart.getMinutes();
+    let shiftEndMinutes = shiftEnd.getHours() * 60 + shiftEnd.getMinutes();
+    
+    // Handle overnight shifts (end time on next day)
+    const shiftSpansMidnight = shiftEnd.getDate() !== shiftStart.getDate() || 
+                               shiftEnd.getTime() - shiftStart.getTime() > 24 * 60 * 60 * 1000;
+    if (shiftSpansMidnight) {
+      shiftEndMinutes += 24 * 60; // Add 24 hours worth of minutes
+    }
+    
+    const [availStartH, availStartM] = dayAvailability.startTime.split(":").map(Number);
+    const [availEndH, availEndM] = dayAvailability.endTime.split(":").map(Number);
+    const availStartMinutes = availStartH * 60 + availStartM;
+    let availEndMinutes = availEndH * 60 + availEndM;
+    
+    // Handle overnight availability (e.g., 22:00-06:00)
+    const availSpansOvernight = availEndMinutes <= availStartMinutes;
+    if (availSpansOvernight) {
+      availEndMinutes += 24 * 60; // Add 24 hours worth of minutes
+    }
+
+    // Check if shift fits within availability window
+    if (shiftStartMinutes < availStartMinutes || shiftEndMinutes > availEndMinutes) {
+      const displayShiftEnd = shiftSpansMidnight ? formatTime(shiftEndMinutes - 24 * 60) + " (next day)" : formatTime(shiftEndMinutes);
+      return `Shift time (${formatTime(shiftStartMinutes)} - ${displayShiftEnd}) is outside employee's available hours (${dayAvailability.startTime} - ${dayAvailability.endTime})`;
+    }
+  }
+
+  return null;
+}
+
+function formatTime(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
+}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -1057,6 +1129,14 @@ export async function registerRoutes(
         if (!user || user.tenantId !== req.session.tenantId) {
           return res.status(404).json({ error: "Employee not found" });
         }
+
+        // Check availability conflict
+        const shiftStart = new Date(startTime);
+        const shiftEnd = new Date(endTime);
+        const conflict = await checkAvailabilityConflict(userId, shiftStart, shiftEnd);
+        if (conflict) {
+          return res.status(400).json({ error: conflict });
+        }
       }
 
       const schedule = await storage.createSchedule({
@@ -1106,6 +1186,18 @@ export async function registerRoutes(
       if (endTime) updates.endTime = new Date(endTime);
       if (skillRoleId !== undefined) updates.skillRoleId = skillRoleId || null;
       if (notes !== undefined) updates.notes = notes || null;
+
+      // Check availability conflict for the final user/times
+      const finalUserId = updates.userId !== undefined ? updates.userId : schedule.userId;
+      const finalStartTime = updates.startTime || schedule.startTime;
+      const finalEndTime = updates.endTime || schedule.endTime;
+      
+      if (finalUserId && finalStartTime && finalEndTime) {
+        const conflict = await checkAvailabilityConflict(finalUserId, finalStartTime, finalEndTime);
+        if (conflict) {
+          return res.status(400).json({ error: conflict });
+        }
+      }
 
       // Any edit resets publish status
       updates.isPublished = false;
