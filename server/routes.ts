@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import session from "express-session";
 import pgSession from "connect-pg-simple";
 import pg from "pg";
+import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
 import { 
   hashPassword, verifyPassword, hashPin, verifyPin, generatePin,
@@ -10,6 +11,38 @@ import {
 } from "./auth";
 import { adminLoginSchema, employeeLoginSchema, employeePasswordLoginSchema, superAdminLoginSchema } from "@shared/schema";
 import { z } from "zod";
+
+// ==================== RATE LIMITING CONFIGURATION ====================
+// General API rate limiter - 100 requests per minute per IP
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 100, // 100 requests per minute
+  message: { error: "Too many requests, please try again later" },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => {
+    // Skip rate limiting for health checks and static assets
+    return req.path === "/api/health" || !req.path.startsWith("/api");
+  },
+});
+
+// Strict rate limiter for auth endpoints - 10 attempts per 15 minutes per IP
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // 10 login attempts per 15 minutes
+  message: { error: "Too many login attempts, please try again in 15 minutes" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Very strict limiter for sensitive operations - 5 per hour
+const sensitiveLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 5, // 5 attempts per hour
+  message: { error: "Rate limit exceeded for this operation" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -93,6 +126,9 @@ export async function registerRoutes(
   // Register object storage routes for file uploads
   registerObjectStorageRoutes(app);
 
+  // Apply general rate limiting to all API routes
+  app.use("/api", apiLimiter);
+
   // ==================== AUTH ROUTES ====================
 
   // Get current session
@@ -116,7 +152,7 @@ export async function registerRoutes(
   });
 
   // Super Admin login (no company code needed)
-  app.post("/api/auth/login/super-admin", async (req, res) => {
+  app.post("/api/auth/login/super-admin", authLimiter, async (req, res) => {
     try {
       const data = superAdminLoginSchema.parse(req.body);
       const user = await storage.getUserByUsername(data.username);
@@ -152,7 +188,7 @@ export async function registerRoutes(
   });
 
   // Admin login (email + password - globally unique email)
-  app.post("/api/auth/login/admin", async (req, res) => {
+  app.post("/api/auth/login/admin", authLimiter, async (req, res) => {
     try {
       const data = adminLoginSchema.parse(req.body);
       
@@ -196,7 +232,7 @@ export async function registerRoutes(
   });
 
   // Employee login (company code + username + PIN)
-  app.post("/api/auth/login/employee", async (req, res) => {
+  app.post("/api/auth/login/employee", authLimiter, async (req, res) => {
     try {
       const data = employeeLoginSchema.parse(req.body);
       
@@ -245,7 +281,7 @@ export async function registerRoutes(
   });
 
   // Employee password login (company code + username + password)
-  app.post("/api/auth/login/employee-password", async (req, res) => {
+  app.post("/api/auth/login/employee-password", authLimiter, async (req, res) => {
     try {
       const data = employeePasswordLoginSchema.parse(req.body);
       
@@ -286,7 +322,8 @@ export async function registerRoutes(
 
   // Check available auth methods for an employee
   // SECURITY: Does NOT expose userId to prevent enumeration/spoofing attacks
-  app.post("/api/auth/check-methods", async (req, res) => {
+  // Rate limited to prevent user enumeration attacks
+  app.post("/api/auth/check-methods", authLimiter, async (req, res) => {
     try {
       const { companyCode, username } = req.body;
       

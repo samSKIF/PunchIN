@@ -129,8 +129,20 @@ All tenant-scoped data is isolated by `tenant_id`. The pattern used:
 - Challenge tokens stored in memory with 5-minute expiry
 - Credentials stored in `webauthn_credentials` table with counter for replay protection
 
-### Testing Recommendations
-- Add integration tests for cross-tenant access (ensure isolation)
+### Running Tests
+Run the multi-tenant isolation tests with:
+```bash
+npx vitest run
+```
+
+Tests cover:
+- Employee isolation between tenants
+- Location isolation between tenants
+- Skill role isolation between tenants
+- verifyTenantAccess helper function
+
+### Additional Testing Recommendations
+- Add HTTP-level tests with supertest for route middleware
 - Add unit tests for authentication middleware
 - Test WebAuthn flow with physical devices
 

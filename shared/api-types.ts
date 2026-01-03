@@ -3,14 +3,57 @@
  * 
  * This file contains TypeScript interfaces for all API endpoints.
  * These types ensure type safety between frontend and backend.
+ * 
+ * Usage:
+ * - Import types in frontend components for type-safe API calls
+ * - Import types in backend routes for request validation
  */
 
-import type { User, Tenant, Schedule, TimeEntry, Location, SkillRole } from "./schema";
+import type { User, Tenant, Schedule, TimeEntry, Location, SkillRole, EmployeeAvailability, LocationOperatingHours, WebauthnCredential } from "./schema";
 
-// ==================== Authentication Types ====================
+// ==================== Common Types ====================
 
 /** Safe user object without sensitive fields */
 export type SafeUser = Omit<User, "passwordHash" | "pinHash">;
+
+/** Standard API error response */
+export interface ApiError {
+  error: string;
+  details?: unknown;
+}
+
+/** Success response */
+export interface SuccessResponse {
+  success: boolean;
+}
+
+// ==================== Authentication Types ====================
+
+/** Super admin login request */
+export interface SuperAdminLoginRequest {
+  username: string;
+  password: string;
+}
+
+/** Admin login request */
+export interface AdminLoginRequest {
+  email: string;
+  password: string;
+}
+
+/** Employee PIN login request */
+export interface EmployeeLoginRequest {
+  companyCode: string;
+  username: string;
+  pin: string;
+}
+
+/** Employee password login request */
+export interface EmployeePasswordLoginRequest {
+  companyCode: string;
+  username: string;
+  password: string;
+}
 
 /** Login response with user and optional tenant */
 export interface LoginResponse {
@@ -22,6 +65,107 @@ export interface LoginResponse {
 export interface SessionResponse {
   user: SafeUser | null;
   tenant?: Tenant | null;
+}
+
+/** Check auth methods request */
+export interface CheckAuthMethodsRequest {
+  companyCode: string;
+  username: string;
+}
+
+/** Check auth methods response */
+export interface CheckAuthMethodsResponse {
+  hasPin: boolean;
+  hasPassword: boolean;
+  hasWebauthn: boolean;
+}
+
+// ==================== WebAuthn Types ====================
+
+/** WebAuthn registration begin response */
+export interface WebAuthnRegistrationBeginResponse {
+  challengeToken: string;
+  challenge: string;
+  rp: { name: string; id: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: Array<{ type: string; alg: number }>;
+  timeout: number;
+  attestation: string;
+  authenticatorSelection: {
+    authenticatorAttachment?: string;
+    requireResidentKey: boolean;
+    residentKey: string;
+    userVerification: string;
+  };
+}
+
+/** WebAuthn registration finish request */
+export interface WebAuthnRegistrationFinishRequest {
+  credential: unknown;
+  challengeToken: string;
+  deviceName?: string;
+}
+
+/** WebAuthn authentication begin request */
+export interface WebAuthnAuthBeginRequest {
+  companyCode: string;
+  username: string;
+}
+
+/** WebAuthn authentication finish request */
+export interface WebAuthnAuthFinishRequest {
+  credential: unknown;
+  challengeToken: string;
+}
+
+/** WebAuthn credential info (for management UI) - timestamps are ISO strings from JSON */
+export interface WebAuthnCredentialInfo {
+  id: string;
+  deviceName: string | null;
+  deviceType: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+// ==================== Tenant Types ====================
+
+/** Create tenant request */
+export interface CreateTenantRequest {
+  name: string;
+  companyCode: string;
+  subscriptionStatus?: "active" | "trial" | "suspended" | "cancelled";
+  adminEmail: string;
+  adminPassword: string;
+  adminFullName: string;
+}
+
+/** Create tenant response */
+export interface CreateTenantResponse {
+  tenant: Tenant;
+  admin: SafeUser;
+}
+
+/** Update tenant request */
+export interface UpdateTenantRequest {
+  name: string;
+  subscriptionStatus: "active" | "trial" | "suspended" | "cancelled";
+}
+
+/** Update tenant admin request */
+export interface UpdateTenantAdminRequest {
+  email: string;
+  password?: string;
+  fullName: string;
+}
+
+/** Tenant settings response */
+export interface TenantSettingsResponse {
+  availabilityEditPermission: "admin_only" | "admin_manager" | "admin_manager_employee" | null;
+}
+
+/** Update tenant settings request */
+export interface UpdateTenantSettingsRequest {
+  availabilityEditPermission: "admin_only" | "admin_manager" | "admin_manager_employee";
 }
 
 // ==================== Employee Types ====================
@@ -77,6 +221,43 @@ export interface UpdateEmployeeRequest {
   assignedSkillRoleIds?: string[];
 }
 
+/** Reset PIN request */
+export interface ResetPinRequest {
+  employeeId: string;
+}
+
+/** Reset PIN response */
+export interface ResetPinResponse {
+  newPin: string;
+}
+
+/** Set password request */
+export interface SetPasswordRequest {
+  currentPassword?: string;
+  newPassword: string;
+}
+
+// ==================== Skill Role Types ====================
+
+/** Create skill role request */
+export interface CreateSkillRoleRequest {
+  name: string;
+  description?: string;
+  color?: string;
+}
+
+/** Update skill role request */
+export interface UpdateSkillRoleRequest {
+  name?: string;
+  description?: string;
+  color?: string;
+}
+
+/** Set user skill roles request */
+export interface SetUserSkillRolesRequest {
+  skillRoleIds: string[];
+}
+
 // ==================== Scheduler Types ====================
 
 /** Shift creation request */
@@ -104,9 +285,25 @@ export interface PublishSchedulesRequest {
   endDate: string;
 }
 
+/** Publish schedules response */
+export interface PublishSchedulesResponse {
+  published: number;
+}
+
+/** Unpublished count response */
+export interface UnpublishedCountResponse {
+  count: number;
+}
+
 /** Employee with skill roles for scheduler */
 export interface EmployeeWithSkills extends SafeUser {
   skillRoleIds: string[];
+}
+
+/** Scheduler availability data response */
+export interface SchedulerAvailabilityDataResponse {
+  operatingHours: LocationOperatingHours[];
+  employeeAvailability: Record<string, EmployeeAvailability[]>;
 }
 
 // ==================== Location Types ====================
@@ -137,6 +334,11 @@ export interface OperatingHoursEntry {
   closeTime?: string | null;
 }
 
+/** Set operating hours request */
+export interface SetOperatingHoursRequest {
+  hours: OperatingHoursEntry[];
+}
+
 // ==================== Availability Types ====================
 
 /** Employee availability entry */
@@ -145,6 +347,17 @@ export interface AvailabilityEntry {
   isAvailable: boolean;
   startTime?: string | null;
   endTime?: string | null;
+}
+
+/** Set availability request */
+export interface SetAvailabilityRequest {
+  availability: AvailabilityEntry[];
+}
+
+/** Set availability error response */
+export interface AvailabilityErrorResponse extends ApiError {
+  totalHours: number;
+  maxHours: number;
 }
 
 // ==================== Time Entry Types ====================
@@ -156,36 +369,30 @@ export interface ClockInRequest {
   longitude?: number;
 }
 
-/** Time entry response */
-export interface TimeEntryResponse extends TimeEntry {
+/** Clock out request */
+export interface ClockOutRequest {
+  latitude?: number;
+  longitude?: number;
+}
+
+/** Time entry with location */
+export interface TimeEntryWithLocation extends TimeEntry {
   location?: Location;
 }
 
-// ==================== Tenant Types ====================
-
-/** Create tenant request */
-export interface CreateTenantRequest {
-  name: string;
-  companyCode: string;
-  subscriptionStatus?: "active" | "trial" | "suspended" | "cancelled";
-  adminEmail: string;
-  adminPassword: string;
-  adminFullName: string;
-}
-
-/** Create tenant response */
-export interface CreateTenantResponse {
-  tenant: Tenant;
-  admin: SafeUser;
-}
-
-/** Update tenant request */
-export interface UpdateTenantRequest {
-  name: string;
-  subscriptionStatus: "active" | "trial" | "suspended" | "cancelled";
+/** Active shift check response */
+export interface ActiveShiftResponse {
+  hasActiveShift: boolean;
+  shift: Schedule | null;
 }
 
 // ==================== Report Types ====================
+
+/** Report data request query params */
+export interface ReportDataQuery {
+  startDate: string;
+  endDate: string;
+}
 
 /** Report data response */
 export interface ReportDataResponse {
@@ -195,15 +402,12 @@ export interface ReportDataResponse {
   skillRoles: SkillRole[];
 }
 
-// ==================== Error Response ====================
+// ==================== Profile Types ====================
 
-/** Standard API error response */
-export interface ApiError {
-  error: string;
-  details?: unknown;
-}
-
-/** Success response */
-export interface SuccessResponse {
-  success: boolean;
+/** Update profile request */
+export interface UpdateProfileRequest {
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  profilePictureUrl?: string;
 }
