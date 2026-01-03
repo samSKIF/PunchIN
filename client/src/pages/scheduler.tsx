@@ -65,6 +65,8 @@ function getDayOfWeekIndex(day: string): number {
   return DAYS_OF_WEEK.indexOf(day as typeof DAYS_OF_WEEK[number]);
 }
 
+type ViewMode = "employee" | "skill";
+
 export default function SchedulerPage() {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -74,8 +76,9 @@ export default function SchedulerPage() {
   );
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [editingShift, setEditingShift] = useState<ScheduleWithRelations | null>(null);
-  const [selectedCell, setSelectedCell] = useState<{ date: Date; userId: string | null } | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ date: Date; userId: string | null; skillRoleId?: string | null } | null>(null);
   const [activeDragData, setActiveDragData] = useState<DragData | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>("employee");
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -297,6 +300,15 @@ export default function SchedulerPage() {
     });
   };
 
+  const getSchedulesForSkillCell = (skillRoleId: string | null, date: Date): ScheduleWithRelations[] => {
+    if (!schedules) return [];
+    return schedules.filter(s => {
+      const scheduleDate = new Date(s.startTime);
+      const matchesSkill = skillRoleId === null ? s.skillRoleId === null : s.skillRoleId === skillRoleId;
+      return matchesSkill && isSameDay(scheduleDate, date);
+    });
+  };
+
   const isLocationClosed = (dayIndex: number): boolean => {
     if (!availabilityData?.operatingHours) return false;
     const dayName = DAYS_OF_WEEK[dayIndex];
@@ -469,14 +481,14 @@ export default function SchedulerPage() {
       }, 0);
   };
 
-  const handleCellClick = (date: Date, userId: string | null) => {
-    setSelectedCell({ date, userId });
+  const handleCellClick = (date: Date, userId: string | null, skillRoleId?: string | null) => {
+    setSelectedCell({ date, userId, skillRoleId });
     setEditingShift(null);
     form.reset({
       userId: userId || "__unassigned__",
       startTime: "09:00",
       endTime: "17:00",
-      skillRoleId: "__none__",
+      skillRoleId: skillRoleId || "__none__",
       notes: "",
     });
     setIsShiftModalOpen(true);
@@ -574,6 +586,27 @@ export default function SchedulerPage() {
               </div>
             </div>
 
+            <div className="flex items-center gap-2">
+              <Button
+                variant={viewMode === "employee" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setViewMode("employee")}
+                data-testid="button-view-employee"
+              >
+                <Users className="h-4 w-4 mr-1" />
+                By Employee
+              </Button>
+              <Button
+                variant={viewMode === "skill" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setViewMode("skill")}
+                data-testid="button-view-skill"
+              >
+                <Clock className="h-4 w-4 mr-1" />
+                By Skill
+              </Button>
+            </div>
+
             <Button
               onClick={() => publishMutation.mutate()}
               disabled={!unpublishedCount?.count || publishMutation.isPending}
@@ -652,101 +685,213 @@ export default function SchedulerPage() {
             <Card className="flex-1 overflow-hidden">
               <ScrollArea className="h-[calc(100vh-200px)]">
                 <div className="min-w-[900px]">
-                  <table className="w-full border-collapse">
-                    <thead className="sticky top-0 z-10 bg-muted">
-                      <tr>
-                        <th className="w-[180px] p-2 text-left text-sm font-medium border-b border-r">Employee</th>
-                        {weekDays.map((day, i) => (
-                          <th 
-                            key={i} 
-                            className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) ? "bg-muted-foreground/20" : ""}`}
-                          >
-                            <div>{DAY_LABELS[i]}</div>
-                            <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
-                            {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="bg-muted/50">
-                        <td className="p-2 text-sm font-medium border-r border-b">
-                          <div className="flex items-center gap-2">
-                            <Plus className="h-4 w-4 text-muted-foreground" />
-                            Open Shifts
-                          </div>
-                        </td>
-                        {weekDays.map((day, i) => {
-                          const shifts = getSchedulesForCell(null, day);
-                          const closed = isLocationClosed(i);
-                          return (
-                            <DroppableCell 
+                  {viewMode === "employee" ? (
+                    <table className="w-full border-collapse" data-testid="schedule-table-employee">
+                      <thead className="sticky top-0 z-10 bg-muted">
+                        <tr>
+                          <th className="w-[180px] p-2 text-left text-sm font-medium border-b border-r">Employee</th>
+                          {weekDays.map((day, i) => (
+                            <th 
                               key={i} 
-                              id={`open-${format(day, "yyyy-MM-dd")}`}
-                              date={day}
-                              userId={null}
-                              closed={closed}
-                              isDragActive={!!activeDragData}
-                              isAvailable={activeDragData ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) : true}
-                              onClick={() => !closed && handleCellClick(day, null)}
+                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) ? "bg-muted-foreground/20" : ""}`}
                             >
-                              {shifts.map(shift => (
-                                <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
-                              ))}
-                            </DroppableCell>
+                              <div>{DAY_LABELS[i]}</div>
+                              <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
+                              {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="bg-muted/50">
+                          <td className="p-2 text-sm font-medium border-r border-b">
+                            <div className="flex items-center gap-2">
+                              <Plus className="h-4 w-4 text-muted-foreground" />
+                              Open Shifts
+                            </div>
+                          </td>
+                          {weekDays.map((day, i) => {
+                            const shifts = getSchedulesForCell(null, day);
+                            const closed = isLocationClosed(i);
+                            return (
+                              <DroppableCell 
+                                key={i} 
+                                id={`open-${format(day, "yyyy-MM-dd")}`}
+                                date={day}
+                                userId={null}
+                                closed={closed}
+                                isDragActive={!!activeDragData}
+                                isAvailable={activeDragData ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) : true}
+                                onClick={() => !closed && handleCellClick(day, null)}
+                              >
+                                {shifts.map(shift => (
+                                  <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                                ))}
+                              </DroppableCell>
+                            );
+                          })}
+                        </tr>
+
+                        {employees?.map(emp => {
+                          const scheduledHours = getScheduledHours(emp.id);
+                          const maxHours = emp.maxWeeklyHours || 40;
+                          const empUnavailable = (dayIndex: number) => isEmployeeUnavailable(emp.id, dayIndex);
+                          return (
+                            <tr key={emp.id} className="group">
+                              <td className="p-2 text-sm border-r border-b">
+                                <div className="font-medium">{emp.fullName}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {scheduledHours.toFixed(1)}/{maxHours}h
+                                </div>
+                              </td>
+                              {weekDays.map((day, i) => {
+                                const shifts = getSchedulesForCell(emp.id, day);
+                                const closed = isLocationClosed(i);
+                                const unavailable = empUnavailable(i);
+                                const dragIsAvailable = activeDragData 
+                                  ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) 
+                                  : true;
+
+                                return (
+                                  <DroppableCell 
+                                    key={i} 
+                                    id={`${emp.id}-${i}`}
+                                    date={day}
+                                    userId={emp.id}
+                                    closed={closed}
+                                    isDragActive={!!activeDragData}
+                                    isAvailable={dragIsAvailable}
+                                    onClick={() => handleCellClick(day, emp.id)}
+                                    unavailable={unavailable}
+                                  >
+                                    {shifts.map(shift => (
+                                      <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
+                                    ))}
+                                    {unavailable && shifts.length === 0 && (
+                                      <div className="text-xs text-muted-foreground italic p-1">Unavailable</div>
+                                    )}
+                                  </DroppableCell>
+                                );
+                              })}
+                            </tr>
                           );
                         })}
-                      </tr>
-
-                      {employees?.map(emp => {
-                        const scheduledHours = getScheduledHours(emp.id);
-                        const maxHours = emp.maxWeeklyHours || 40;
-                        const empUnavailable = (dayIndex: number) => isEmployeeUnavailable(emp.id, dayIndex);
-                        return (
-                          <tr key={emp.id} className="group">
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="w-full border-collapse" data-testid="schedule-table-skill">
+                      <thead className="sticky top-0 z-10 bg-muted">
+                        <tr>
+                          <th className="w-[180px] p-2 text-left text-sm font-medium border-b border-r">Skill</th>
+                          {weekDays.map((day, i) => (
+                            <th 
+                              key={i} 
+                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) ? "bg-muted-foreground/20" : ""}`}
+                            >
+                              <div>{DAY_LABELS[i]}</div>
+                              <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
+                              {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {skillRoles?.map(role => (
+                          <tr key={role.id} className="group">
                             <td className="p-2 text-sm border-r border-b">
-                              <div className="font-medium">{emp.fullName}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {scheduledHours.toFixed(1)}/{maxHours}h
+                              <div className="flex items-center gap-2">
+                                <div 
+                                  className="w-3 h-3 rounded-full shrink-0" 
+                                  style={{ backgroundColor: role.color || "#6366f1" }} 
+                                />
+                                <span className="font-medium">{role.name}</span>
                               </div>
                             </td>
                             {weekDays.map((day, i) => {
-                              const shifts = getSchedulesForCell(emp.id, day);
+                              const shifts = getSchedulesForSkillCell(role.id, day);
                               const closed = isLocationClosed(i);
-                              const unavailable = empUnavailable(i);
-                              const dragIsAvailable = activeDragData 
-                                ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) 
-                                : true;
-
                               return (
-                                <DroppableCell 
+                                <td 
                                   key={i} 
-                                  id={`${emp.id}-${i}`}
-                                  date={day}
-                                  userId={emp.id}
-                                  closed={closed}
-                                  isDragActive={!!activeDragData}
-                                  isAvailable={dragIsAvailable}
-                                  onClick={() => handleCellClick(day, emp.id)}
-                                  unavailable={unavailable}
+                                  className={`p-1 border-b align-top min-h-[80px] ${closed ? "bg-muted-foreground/10" : "cursor-pointer hover-elevate"}`}
+                                  onClick={() => !closed && handleCellClick(day, null, role.id)}
+                                  data-testid={`skill-cell-${role.id}-${i}`}
                                 >
-                                  {shifts.map(shift => (
-                                    <ShiftCard key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
-                                  ))}
-                                  {unavailable && shifts.length === 0 && (
-                                    <div className="text-xs text-muted-foreground italic p-1">Unavailable</div>
-                                  )}
-                                </DroppableCell>
+                                  <div className="space-y-1 min-h-[60px]">
+                                    {shifts.map(shift => (
+                                      <div 
+                                        key={shift.id}
+                                        className={`text-xs p-1.5 rounded cursor-pointer ${shift.isPublished ? "bg-primary/10" : "bg-muted border border-dashed border-muted-foreground/30"}`}
+                                        onClick={(e) => handleShiftClick(shift, e)}
+                                        data-testid={`skill-shift-${shift.id}`}
+                                      >
+                                        <div className="font-medium truncate">
+                                          {shift.user?.fullName || "Open Shift"}
+                                        </div>
+                                        <div className="text-muted-foreground">
+                                          {format(new Date(shift.startTime), "HH:mm")} - {format(new Date(shift.endTime), "HH:mm")}
+                                        </div>
+                                      </div>
+                                    ))}
+                                    {shifts.length === 0 && !closed && (
+                                      <div className="text-xs text-muted-foreground italic p-1 text-center">
+                                        Click to add
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
                               );
                             })}
                           </tr>
-                        );
-                      })}
-                </tbody>
-              </table>
-            </div>
-          </ScrollArea>
-        </Card>
+                        ))}
+                        <tr className="bg-muted/50">
+                          <td className="p-2 text-sm font-medium border-r border-b">
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              <Plus className="h-4 w-4" />
+                              No Skill
+                            </div>
+                          </td>
+                          {weekDays.map((day, i) => {
+                            const shifts = getSchedulesForSkillCell(null, day);
+                            const closed = isLocationClosed(i);
+                            return (
+                              <td 
+                                key={i} 
+                                className={`p-1 border-b align-top min-h-[80px] ${closed ? "bg-muted-foreground/10" : "cursor-pointer hover-elevate"}`}
+                                onClick={() => !closed && handleCellClick(day, null, null)}
+                                data-testid={`skill-cell-none-${i}`}
+                              >
+                                <div className="space-y-1 min-h-[60px]">
+                                  {shifts.map(shift => (
+                                    <div 
+                                      key={shift.id}
+                                      className={`text-xs p-1.5 rounded cursor-pointer ${shift.isPublished ? "bg-muted" : "bg-muted border border-dashed border-muted-foreground/30"}`}
+                                      onClick={(e) => handleShiftClick(shift, e)}
+                                    >
+                                      <div className="font-medium truncate">
+                                        {shift.user?.fullName || "Open Shift"}
+                                      </div>
+                                      <div className="text-muted-foreground">
+                                        {format(new Date(shift.startTime), "HH:mm")} - {format(new Date(shift.endTime), "HH:mm")}
+                                      </div>
+                                    </div>
+                                  ))}
+                                  {shifts.length === 0 && !closed && (
+                                    <div className="text-xs text-muted-foreground italic p-1 text-center">
+                                      Click to add
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </ScrollArea>
+            </Card>
         </div>
       </div>
 
