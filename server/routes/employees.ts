@@ -24,6 +24,11 @@ router.get("/my-skill-roles", authAll, asyncHandler(async (req: Request, res: Re
   res.json(await storage.getUserSkillRoles(req.session.userId));
 }));
 
+router.get("/my-locations", authAll, asyncHandler(async (req: Request, res: Response) => {
+  if (!req.session.userId) throw new UnauthorizedError("Not authenticated");
+  res.json(await storage.getUserLocations(req.session.userId));
+}));
+
 router.get("/my-shifts", authAll, asyncHandler(async (req: Request, res: Response) => {
   if (!req.session.userId) throw new UnauthorizedError("Not authenticated");
   res.json(await storage.getUpcomingShiftsForUser(req.session.userId));
@@ -84,6 +89,21 @@ router.put("/employees/:id/skill-roles", authAdmin, asyncHandler(async (req: Req
   if (!Array.isArray(skillRoleIds)) throw new BadRequestError("skillRoleIds must be an array");
   await storage.setUserSkillRoles(req.params.id, skillRoleIds);
   res.json(await storage.getUserSkillRoles(req.params.id));
+}));
+
+router.get("/employees/:id/locations", authAdminManager, asyncHandler(async (req: Request, res: Response) => {
+  const employee = await storage.getUser(req.params.id);
+  if (!employee || employee.tenantId !== req.session.tenantId) throw new NotFoundError("Employee");
+  res.json(await storage.getUserLocations(req.params.id));
+}));
+
+router.put("/employees/:id/locations", authAdmin, asyncHandler(async (req: Request, res: Response) => {
+  const employee = await storage.getUser(req.params.id);
+  if (!employee || employee.tenantId !== req.session.tenantId) throw new NotFoundError("Employee");
+  const { locationIds } = req.body;
+  if (!Array.isArray(locationIds)) throw new BadRequestError("locationIds must be an array");
+  await storage.setUserLocations(req.params.id, locationIds);
+  res.json(await storage.getUserLocations(req.params.id));
 }));
 
 router.get("/employees/:id/time-entries", authAdminManager, asyncHandler(async (req: Request, res: Response) => {
