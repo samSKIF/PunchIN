@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { startOfWeek, endOfWeek, addWeeks, subWeeks, format, isSameDay, getDay, addDays } from "date-fns";
-import { ChevronLeft, ChevronRight, Send, Plus, Clock, Users, GripVertical } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { startOfWeek, endOfWeek, addWeeks, subWeeks, format, addDays } from "date-fns";
+import { ChevronLeft, ChevronRight, Send, Plus, Clock, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,16 +21,22 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import type { User, Location, SkillRole, ShiftTemplate } from "@shared/schema";
 import { DndContext, DragOverlay, DragStartEvent, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
 import { ShiftCard } from "@/components/scheduler/shift-card";
 import { DraggableShift } from "@/components/scheduler/draggable-shift";
 import { DraggableEmployee, DroppableCell } from "@/components/scheduler/scheduler-cells";
+import { useSchedulerData } from "@/hooks/use-scheduler-data";
+import type { EmployeeWithSkills } from "@/components/scheduler/types";
 import { 
-  DAYS_OF_WEEK, DAY_LABELS, getDayOfWeekIndex,
-  type ScheduleWithRelations, type AvailabilityData, type EmployeeWithSkills, 
+  DAYS_OF_WEEK, DAY_LABELS,
+  type ScheduleWithRelations, 
   type DragData, type DropData, type ViewMode, type ShiftDragData 
 } from "@/components/scheduler/types";
+import {
+  formatTime12h, toMinutes, getSchedulesForCell, getSchedulesForSkillCell,
+  isLocationClosed, isDateInPast, isEmployeeUnavailable, isEmployeeAvailableOnDate,
+  groupEmployeesBySkillRole, getEmployeeScheduledHours
+} from "@/components/scheduler/scheduler-utils";
 
 const shiftSchema = z.object({
   userId: z.string().optional(),
@@ -41,13 +47,6 @@ const shiftSchema = z.object({
 });
 
 type ShiftFormData = z.infer<typeof shiftSchema>;
-
-function formatTime12h(time24: string): string {
-  const [hours, minutes] = time24.split(":").map(Number);
-  const period = hours >= 12 ? "PM" : "AM";
-  const hour12 = hours % 12 || 12;
-  return `${hour12}:${minutes.toString().padStart(2, "0")} ${period}`;
-}
 
 export default function SchedulerPage() {
   const { toast } = useToast();
@@ -62,6 +61,7 @@ export default function SchedulerPage() {
   const [activeDragData, setActiveDragData] = useState<DragData | null>(null);
   const [activeShiftDragData, setActiveShiftDragData] = useState<ShiftDragData | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("employee");
+  const [shiftTimeMode, setShiftTimeMode] = useState<"template" | "custom">("template");
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -71,76 +71,12 @@ export default function SchedulerPage() {
 
   const weekEnd = useMemo(() => endOfWeek(currentWeekStart, { weekStartsOn: 1 }), [currentWeekStart]);
 
-  const { data: locations, isLoading: locationsLoading } = useQuery<Location[]>({
-    queryKey: ["/api/locations"],
-  });
+  const {
+    locations, locationsLoading, employees, employeesWithSkills,
+    skillRoles, schedules, schedulesLoading, availabilityData,
+    unpublishedCount, shiftTemplates, tenantSettings
+  } = useSchedulerData({ selectedLocationId, currentWeekStart });
 
-  const { data: employees } = useQuery<User[]>({
-    queryKey: ["/api/scheduler/employees"],
-    enabled: !!selectedLocationId,
-  });
-
-  const { data: employeesWithSkills } = useQuery<EmployeeWithSkills[]>({
-    queryKey: ["/api/scheduler/employees-with-skills", selectedLocationId],
-    queryFn: async () => {
-      if (!selectedLocationId) return [];
-      const res = await fetch(`/api/scheduler/employees-with-skills?locationId=${selectedLocationId}`);
-      if (!res.ok) throw new Error("Failed to fetch employees with skills");
-      return res.json();
-    },
-    enabled: !!selectedLocationId,
-  });
-
-  const { data: skillRoles } = useQuery<SkillRole[]>({
-    queryKey: ["/api/skill-roles"],
-  });
-
-  const { data: schedules, isLoading: schedulesLoading } = useQuery<ScheduleWithRelations[]>({
-    queryKey: ["/api/scheduler", selectedLocationId, currentWeekStart.toISOString()],
-    queryFn: async () => {
-      if (!selectedLocationId) return [];
-      const res = await fetch(
-        `/api/scheduler/${selectedLocationId}?startDate=${currentWeekStart.toISOString()}&endDate=${addDays(weekEnd, 1).toISOString()}`
-      );
-      if (!res.ok) throw new Error("Failed to fetch schedules");
-      return res.json();
-    },
-    enabled: !!selectedLocationId,
-  });
-
-  const { data: availabilityData } = useQuery<AvailabilityData>({
-    queryKey: ["/api/scheduler", selectedLocationId, "availability-data"],
-    queryFn: async () => {
-      if (!selectedLocationId) return { operatingHours: [], employeeAvailability: {} };
-      const res = await fetch(`/api/scheduler/${selectedLocationId}/availability-data`);
-      if (!res.ok) throw new Error("Failed to fetch availability");
-      return res.json();
-    },
-    enabled: !!selectedLocationId,
-  });
-
-  const { data: unpublishedCount } = useQuery<{ count: number }>({
-    queryKey: ["/api/scheduler", selectedLocationId, "unpublished-count", currentWeekStart.toISOString()],
-    queryFn: async () => {
-      if (!selectedLocationId) return { count: 0 };
-      const res = await fetch(
-        `/api/scheduler/${selectedLocationId}/unpublished-count?startDate=${currentWeekStart.toISOString()}&endDate=${addDays(weekEnd, 1).toISOString()}`
-      );
-      if (!res.ok) throw new Error("Failed to count");
-      return res.json();
-    },
-    enabled: !!selectedLocationId,
-  });
-
-  const { data: shiftTemplates } = useQuery<ShiftTemplate[]>({
-    queryKey: ["/api/shift-templates"],
-  });
-
-  const [shiftTimeMode, setShiftTimeMode] = useState<"template" | "custom">("template");
-
-  const { data: tenantSettings } = useQuery<{ defaultWeeklyHoursLimit: number }>({
-    queryKey: ["/api/tenant/settings"],
-  });
 
   const form = useForm<ShiftFormData>({
     resolver: zodResolver(shiftSchema),
@@ -305,129 +241,10 @@ export default function SchedulerPage() {
   });
 
 
-  const getSchedulesForCell = (userId: string | null, date: Date): ScheduleWithRelations[] => {
-    if (!schedules) return [];
-    return schedules.filter(s => {
-      const scheduleDate = new Date(s.startTime);
-      const matchesUser = userId === null ? s.userId === null : s.userId === userId;
-      return matchesUser && isSameDay(scheduleDate, date);
-    });
-  };
-
-  const getSchedulesForSkillCell = (skillRoleId: string | null, date: Date): ScheduleWithRelations[] => {
-    if (!schedules) return [];
-    return schedules.filter(s => {
-      const scheduleDate = new Date(s.startTime);
-      const matchesSkill = skillRoleId === null ? s.skillRoleId === null : s.skillRoleId === skillRoleId;
-      return matchesSkill && isSameDay(scheduleDate, date);
-    });
-  };
-
-  const isLocationClosed = (dayIndex: number): boolean => {
-    if (!availabilityData?.operatingHours) return false;
-    const dayName = DAYS_OF_WEEK[dayIndex];
-    const hours = availabilityData.operatingHours.find(h => h.dayOfWeek === dayName);
-    return hours ? !hours.isOpen : false;
-  };
-
-  const isDateInPast = (date: Date): boolean => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const checkDate = new Date(date);
-    checkDate.setHours(0, 0, 0, 0);
-    return checkDate < today;
-  };
-
-  const isEmployeeUnavailable = (userId: string, dayIndex: number): boolean => {
-    if (!availabilityData?.employeeAvailability) return false;
-    const availability = availabilityData.employeeAvailability[userId];
-    if (!availability || availability.length === 0) return false;
-    const dayName = DAYS_OF_WEEK[dayIndex];
-    const dayAvail = availability.find(a => a.dayOfWeek === dayName);
-    return dayAvail ? !dayAvail.isAvailable : false;
-  };
-
-  const isEmployeeAvailableForShift = (
-    userId: string, 
-    date: Date, 
-    shiftStartTime: string, 
-    shiftEndTime: string
-  ): boolean => {
-    if (!availabilityData?.employeeAvailability) return true;
-    const availability = availabilityData.employeeAvailability[userId];
-    if (!availability || availability.length === 0) return true;
-    
-    const dayIndex = (getDay(date) + 6) % 7;
-    const dayName = DAYS_OF_WEEK[dayIndex];
-    const dayAvail = availability.find(a => a.dayOfWeek === dayName);
-    
-    if (!dayAvail || !dayAvail.isAvailable) return false;
-    if (!dayAvail.startTime || !dayAvail.endTime) return true;
-    
-    const toMinutes = (time: string) => {
-      const [h, m] = time.split(":").map(Number);
-      return h * 60 + m;
-    };
-    
-    const availStart = toMinutes(dayAvail.startTime);
-    const availEnd = toMinutes(dayAvail.endTime);
-    const shiftStart = toMinutes(shiftStartTime);
-    const shiftEnd = toMinutes(shiftEndTime);
-    
-    const availIsOvernight = availEnd < availStart;
-    const shiftIsOvernight = shiftEnd < shiftStart;
-    
-    if (!availIsOvernight && !shiftIsOvernight) {
-      return shiftStart >= availStart && shiftEnd <= availEnd;
-    }
-    
-    if (availIsOvernight && !shiftIsOvernight) {
-      return shiftStart >= availStart || shiftEnd <= availEnd;
-    }
-    
-    if (availIsOvernight && shiftIsOvernight) {
-      return shiftStart >= availStart && shiftEnd <= availEnd;
-    }
-    
-    return false;
-  };
-
-  const isEmployeeAvailableOnDate = (userId: string, date: Date): boolean => {
-    if (!availabilityData?.employeeAvailability) return true;
-    const availability = availabilityData.employeeAvailability[userId];
-    if (!availability || availability.length === 0) return true;
-    const dayIndex = (getDay(date) + 6) % 7;
-    const dayName = DAYS_OF_WEEK[dayIndex];
-    const dayAvail = availability.find(a => a.dayOfWeek === dayName);
-    return dayAvail ? dayAvail.isAvailable : true;
-  };
-
-  const employeesBySkillRole = useMemo(() => {
-    if (!employeesWithSkills || !skillRoles) return new Map<string, EmployeeWithSkills[]>();
-    
-    const grouped = new Map<string, EmployeeWithSkills[]>();
-    grouped.set("unassigned", []);
-    
-    for (const role of skillRoles) {
-      grouped.set(role.id, []);
-    }
-    
-    for (const emp of employeesWithSkills) {
-      if (emp.skillRoleIds.length === 0) {
-        const unassigned = grouped.get("unassigned") || [];
-        unassigned.push(emp);
-        grouped.set("unassigned", unassigned);
-      } else {
-        for (const roleId of emp.skillRoleIds) {
-          const roleEmployees = grouped.get(roleId) || [];
-          roleEmployees.push(emp);
-          grouped.set(roleId, roleEmployees);
-        }
-      }
-    }
-    
-    return grouped;
-  }, [employeesWithSkills, skillRoles]);
+  const employeesBySkillRole = useMemo(() => 
+    groupEmployeesBySkillRole(employeesWithSkills, skillRoles),
+    [employeesWithSkills, skillRoles]
+  );
 
   const eligibleEmployeeIds = useMemo(() => {
     if (!activeShiftDragData || !employees) return new Set<string>();
@@ -446,18 +263,10 @@ export default function SchedulerPage() {
       }
     }
     
-    const toMinutes = (time: string) => {
-      const [h, m] = time.split(":").map(Number);
-      return h * 60 + m;
-    };
-    
     const shiftStartMinutes = shiftStartDate.getHours() * 60 + shiftStartDate.getMinutes();
     let shiftEndMinutes = shiftEndDate.getHours() * 60 + shiftEndDate.getMinutes();
-    
     const shiftSpansMidnight = shiftEndDate.getDate() !== shiftStartDate.getDate();
-    if (shiftSpansMidnight) {
-      shiftEndMinutes += 24 * 60;
-    }
+    if (shiftSpansMidnight) shiftEndMinutes += 24 * 60;
     
     const dayIndex = shiftStartDate.getDay();
     const prevDayIndex = (dayIndex + 6) % 7;
@@ -473,74 +282,28 @@ export default function SchedulerPage() {
     ): boolean => {
       if (!avail || !avail.isAvailable) return false;
       if (!avail.startTime || !avail.endTime) return true;
-      
-      let availStartMinutes = toMinutes(avail.startTime);
-      let availEndMinutes = toMinutes(avail.endTime);
-      
-      const availSpansOvernight = availEndMinutes <= availStartMinutes;
-      if (availSpansOvernight) {
-        availEndMinutes += 24 * 60;
-      }
-      
-      if (isFromPrevDay && availSpansOvernight) {
-        availStartMinutes = 0;
-        availEndMinutes = toMinutes(avail.endTime);
-      }
-      
-      return shiftStartMinutes >= availStartMinutes && shiftEndMinutes <= availEndMinutes;
-    };
-
-    const getEmployeeScheduledHours = (userId: string): number => {
-      if (!schedules) return 0;
-      return schedules
-        .filter(s => s.userId === userId && s.id !== currentShiftId)
-        .reduce((sum, s) => {
-          const start = new Date(s.startTime);
-          const end = new Date(s.endTime);
-          return sum + (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-        }, 0);
+      let availStart = toMinutes(avail.startTime);
+      let availEnd = toMinutes(avail.endTime);
+      const overnight = availEnd <= availStart;
+      if (overnight) availEnd += 24 * 60;
+      if (isFromPrevDay && overnight) { availStart = 0; availEnd = toMinutes(avail.endTime); }
+      return shiftStartMinutes >= availStart && shiftEndMinutes <= availEnd;
     };
     
     for (const emp of employees) {
       const empSkills = skillsMap.get(emp.id) || [];
-      
-      if (shiftSkillRoleId) {
-        if (!empSkills.includes(shiftSkillRoleId)) {
-          continue;
-        }
-      }
-
+      if (shiftSkillRoleId && !empSkills.includes(shiftSkillRoleId)) continue;
       const weeklyLimit = emp.useCompanyWeeklyLimit ? companyWeeklyLimit : (emp.maxWeeklyHours || 40);
-      const currentHours = getEmployeeScheduledHours(emp.id);
-      if (currentHours + shiftDurationHours > weeklyLimit) {
-        continue;
-      }
-      
-      if (!availabilityData?.employeeAvailability) {
-        eligible.add(emp.id);
-        continue;
-      }
-      
+      const currentHours = getEmployeeScheduledHours(schedules, emp.id, currentShiftId);
+      if (currentHours + shiftDurationHours > weeklyLimit) continue;
+      if (!availabilityData?.employeeAvailability) { eligible.add(emp.id); continue; }
       const availability = availabilityData.employeeAvailability[emp.id];
-      if (!availability || availability.length === 0) {
-        eligible.add(emp.id);
-        continue;
-      }
-      
+      if (!availability || availability.length === 0) { eligible.add(emp.id); continue; }
       const dayAvail = availability.find(a => a.dayOfWeek === dayName);
       const prevDayAvail = availability.find(a => a.dayOfWeek === prevDayName);
-      
-      if (fitsInWindow(dayAvail, false)) {
-        eligible.add(emp.id);
-        continue;
-      }
-      
-      if (shiftStartMinutes < 12 * 60 && fitsInWindow(prevDayAvail, true)) {
-        eligible.add(emp.id);
-        continue;
-      }
+      if (fitsInWindow(dayAvail, false)) { eligible.add(emp.id); continue; }
+      if (shiftStartMinutes < 12 * 60 && fitsInWindow(prevDayAvail, true)) { eligible.add(emp.id); continue; }
     }
-    
     return eligible;
   }, [activeShiftDragData, employees, employeesWithSkills, availabilityData, schedules, tenantSettings]);
 
