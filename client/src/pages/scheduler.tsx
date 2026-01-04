@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -20,7 +21,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import type { User, Location, SkillRole } from "@shared/schema";
+import type { User, Location, SkillRole, ShiftTemplate } from "@shared/schema";
 import { DndContext, DragOverlay, useDraggable, useDroppable, DragStartEvent, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
 import { ShiftCard } from "@/components/scheduler/shift-card";
 import { DraggableShift } from "@/components/scheduler/draggable-shift";
@@ -39,6 +40,13 @@ const shiftSchema = z.object({
 });
 
 type ShiftFormData = z.infer<typeof shiftSchema>;
+
+function formatTime12h(time24: string): string {
+  const [hours, minutes] = time24.split(":").map(Number);
+  const period = hours >= 12 ? "PM" : "AM";
+  const hour12 = hours % 12 || 12;
+  return `${hour12}:${minutes.toString().padStart(2, "0")} ${period}`;
+}
 
 export default function SchedulerPage() {
   const { toast } = useToast();
@@ -122,6 +130,12 @@ export default function SchedulerPage() {
     },
     enabled: !!selectedLocationId,
   });
+
+  const { data: shiftTemplates } = useQuery<ShiftTemplate[]>({
+    queryKey: ["/api/shift-templates"],
+  });
+
+  const [shiftTimeMode, setShiftTimeMode] = useState<"template" | "custom">("template");
 
   const { data: tenantSettings } = useQuery<{ defaultWeeklyHoursLimit: number }>({
     queryKey: ["/api/tenant/settings"],
@@ -1152,34 +1166,111 @@ export default function SchedulerPage() {
                 />
               )}
 
-              <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="startTime"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Start Time</FormLabel>
-                      <FormControl>
-                        <Input type="time" {...field} data-testid="input-start-time" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="endTime"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>End Time</FormLabel>
-                      <FormControl>
-                        <Input type="time" {...field} data-testid="input-end-time" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+              {/* Show tabs for template vs custom only when creating new shift */}
+              {!editingShift && shiftTemplates && shiftTemplates.length > 0 ? (
+                <Tabs value={shiftTimeMode} onValueChange={(v) => setShiftTimeMode(v as "template" | "custom")}>
+                  <TabsList className="w-full">
+                    <TabsTrigger value="template" className="flex-1" data-testid="tab-template">
+                      Use Template
+                    </TabsTrigger>
+                    <TabsTrigger value="custom" className="flex-1" data-testid="tab-custom">
+                      Custom Time
+                    </TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="template" className="mt-4">
+                    <div className="grid grid-cols-2 gap-2">
+                      {shiftTemplates.map((template) => (
+                        <button
+                          key={template.id}
+                          type="button"
+                          className={`p-3 rounded-md border text-left transition-all hover-elevate ${
+                            form.getValues("startTime") === template.startTime && 
+                            form.getValues("endTime") === template.endTime
+                              ? "border-primary ring-1 ring-primary"
+                              : "border-border"
+                          }`}
+                          style={{ 
+                            borderLeftWidth: "4px",
+                            borderLeftColor: template.color || "#6366f1",
+                          }}
+                          onClick={() => {
+                            form.setValue("startTime", template.startTime);
+                            form.setValue("endTime", template.endTime);
+                            if (template.defaultRoleId && !selectedCell?.skillRoleId) {
+                              form.setValue("skillRoleId", template.defaultRoleId);
+                            }
+                          }}
+                          data-testid={`template-${template.id}`}
+                        >
+                          <div className="font-medium text-sm">{template.name}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {formatTime12h(template.startTime)} - {formatTime12h(template.endTime)}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </TabsContent>
+                  <TabsContent value="custom" className="mt-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="startTime"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Start Time</FormLabel>
+                            <FormControl>
+                              <Input type="time" {...field} data-testid="input-start-time" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="endTime"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>End Time</FormLabel>
+                            <FormControl>
+                              <Input type="time" {...field} data-testid="input-end-time" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              ) : (
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="startTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Start Time</FormLabel>
+                        <FormControl>
+                          <Input type="time" {...field} data-testid="input-start-time" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="endTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>End Time</FormLabel>
+                        <FormControl>
+                          <Input type="time" {...field} data-testid="input-end-time" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              )}
 
               {/* Hide skill dropdown when creating from skill view since skill is already selected */}
               {(!selectedCell?.skillRoleId || editingShift) && (

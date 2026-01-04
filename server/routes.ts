@@ -254,6 +254,67 @@ async function checkWeeklyHoursLimit(
   return null;
 }
 
+/**
+ * Check if a new shift overlaps with any existing shifts for the same employee.
+ * Returns null if no overlap, or an error message describing the conflict.
+ * Handles overnight shifts by expanding the query window.
+ * @param userId - The employee's user ID
+ * @param shiftStart - Start time of the new shift
+ * @param shiftEnd - End time of the new shift
+ * @param excludeScheduleId - Optional schedule ID to exclude (for updates)
+ */
+async function checkShiftOverlap(
+  userId: string,
+  shiftStart: Date,
+  shiftEnd: Date,
+  excludeScheduleId?: string
+): Promise<string | null> {
+  // Expand query window to catch overnight shifts
+  // Query from previous day start to end of next day to catch all possible overlaps
+  const queryStart = new Date(shiftStart);
+  queryStart.setDate(queryStart.getDate() - 1);
+  queryStart.setHours(0, 0, 0, 0);
+  
+  const queryEnd = new Date(shiftEnd);
+  queryEnd.setDate(queryEnd.getDate() + 1);
+  queryEnd.setHours(23, 59, 59, 999);
+
+  const schedules = await storage.getSchedulesByUserAndDateRange(userId, queryStart, queryEnd);
+  
+  const newStart = shiftStart.getTime();
+  const newEnd = shiftEnd.getTime();
+
+  for (const schedule of schedules) {
+    // Skip the schedule being updated
+    if (excludeScheduleId && schedule.id === excludeScheduleId) {
+      continue;
+    }
+
+    const existingStart = new Date(schedule.startTime).getTime();
+    const existingEnd = new Date(schedule.endTime).getTime();
+
+    // Check for overlap: two time ranges overlap if one starts before the other ends
+    // and ends after the other starts
+    const overlaps = newStart < existingEnd && newEnd > existingStart;
+    
+    if (overlaps) {
+      // Format times properly for the error message
+      const existingStartDate = new Date(schedule.startTime);
+      const existingEndDate = new Date(schedule.endTime);
+      const existingStartStr = existingStartDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      const existingEndStr = existingEndDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      
+      // Check if it's an exact duplicate
+      if (newStart === existingStart && newEnd === existingEnd) {
+        return `Employee already has an identical shift scheduled at this time`;
+      }
+      return `Shift overlaps with existing schedule (${existingStartStr} - ${existingEndStr})`;
+    }
+  }
+
+  return null;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -1301,6 +1362,12 @@ export async function registerRoutes(
           return res.status(400).json({ error: conflict });
         }
 
+        // Check for overlapping shifts
+        const overlapConflict = await checkShiftOverlap(userId, shiftStart, shiftEnd);
+        if (overlapConflict) {
+          return res.status(400).json({ error: overlapConflict });
+        }
+
         // Check weekly hours limit
         const weeklyConflict = await checkWeeklyHoursLimit(userId, shiftStart, shiftEnd);
         if (weeklyConflict) {
@@ -1365,6 +1432,12 @@ export async function registerRoutes(
         const conflict = await checkAvailabilityConflict(finalUserId, finalStartTime, finalEndTime);
         if (conflict) {
           return res.status(400).json({ error: conflict });
+        }
+
+        // Check for overlapping shifts (exclude current schedule)
+        const overlapConflict = await checkShiftOverlap(finalUserId, finalStartTime, finalEndTime, req.params.id);
+        if (overlapConflict) {
+          return res.status(400).json({ error: overlapConflict });
         }
 
         // Check weekly hours limit (exclude current schedule from calculation)
