@@ -18,6 +18,7 @@ import locationsRouter from "./routes/locations";
 import timeEntriesRouter from "./routes/time-entries";
 import reportsRouter from "./routes/reports";
 import shiftTemplatesRouter from "./microservices/shift-templates/routes";
+import staffingPlanRouter from "./microservices/staffing-plan/routes";
 
 const PostgresStore = pgSession(session);
 const sessionPool = new pg.Pool({
@@ -60,6 +61,7 @@ export async function registerRoutes(
   app.use("/api/time-entries", timeEntriesRouter);
   app.use("/api/reports", reportsRouter);
   app.use("/api/shift-templates", shiftTemplatesRouter);
+  app.use("/api/staffing-plan", staffingPlanRouter);
 
   app.get("/api/employee/locations", requireRole("employee"), async (req, res) => {
     try {
