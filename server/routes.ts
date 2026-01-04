@@ -17,6 +17,7 @@ import skillsRouter from "./routes/skills";
 import locationsRouter from "./routes/locations";
 import timeEntriesRouter from "./routes/time-entries";
 import reportsRouter from "./routes/reports";
+import shiftTemplatesRouter from "./microservices/shift-templates/routes";
 
 const PostgresStore = pgSession(session);
 const sessionPool = new pg.Pool({
@@ -58,6 +59,7 @@ export async function registerRoutes(
   app.use("/api/locations", locationsRouter);
   app.use("/api/time-entries", timeEntriesRouter);
   app.use("/api/reports", reportsRouter);
+  app.use("/api/shift-templates", shiftTemplatesRouter);
 
   app.get("/api/employee/locations", requireRole("employee"), async (req, res) => {
     try {
