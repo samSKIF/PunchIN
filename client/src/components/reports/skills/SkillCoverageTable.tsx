@@ -8,30 +8,15 @@ interface SkillCoverageTableProps {
   totalEmployees: number;
 }
 
-function getRiskBadgeVariant(riskLevel: SkillCoverageMetric["riskLevel"]) {
-  switch (riskLevel) {
-    case "critical":
-      return "destructive";
-    case "low":
-      return "outline";
-    case "adequate":
-      return "secondary";
-    case "high":
-      return "default";
-    default:
-      return "secondary";
-  }
-}
-
 function getRiskLabel(riskLevel: SkillCoverageMetric["riskLevel"]) {
   switch (riskLevel) {
     case "critical":
-      return "No Coverage";
-    case "low":
+      return "Critical";
+    case "at_risk":
       return "At Risk";
     case "adequate":
       return "Adequate";
-    case "high":
+    case "well_covered":
       return "Well Covered";
     default:
       return riskLevel;
@@ -63,9 +48,12 @@ export function SkillCoverageTable({ skillCoverage, totalEmployees }: SkillCover
                   <span className="font-medium truncate">{skill.skillName}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-sm text-muted-foreground">
-                      {skill.employeeCount} / {totalEmployees}
+                      {skill.employeeCount} / {skill.targetCount} target
                     </span>
-                    <Badge variant={getRiskBadgeVariant(skill.riskLevel)}>
+                    <Badge 
+                      className="text-white"
+                      style={{ backgroundColor: skill.riskColor }}
+                    >
                       {getRiskLabel(skill.riskLevel)}
                     </Badge>
                   </div>
