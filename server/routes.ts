@@ -18,6 +18,7 @@ import {
   isDateInPast,
   validateShiftAssignment
 } from "./services/SchedulerService";
+import { errorHandler } from "./middleware/errorHandler";
 
 // ==================== RATE LIMITING CONFIGURATION ====================
 // General API rate limiter - 100 requests per minute per IP
@@ -2232,6 +2233,9 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to fetch report data" });
     }
   });
+
+  // Global error handler middleware (must be last)
+  app.use(errorHandler);
 
   return httpServer;
 }
