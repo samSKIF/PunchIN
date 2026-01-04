@@ -169,10 +169,13 @@ export function StaffingPlanDialog({ open, onOpenChange, editingPlan, skillRoles
               <FormField control={form.control} name="locationId" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Location (optional)</FormLabel>
-                  <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                  <Select 
+                    value={field.value ?? "__all__"} 
+                    onValueChange={(val) => field.onChange(val === "__all__" ? undefined : val)}
+                  >
                     <FormControl><SelectTrigger data-testid="select-location"><SelectValue placeholder="All locations" /></SelectTrigger></FormControl>
                     <SelectContent>
-                      <SelectItem value="">All locations</SelectItem>
+                      <SelectItem value="__all__">All locations</SelectItem>
                       {locations.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
