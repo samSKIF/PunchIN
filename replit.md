@@ -97,6 +97,35 @@ I want iterative development. Ask before making major changes. I prefer detailed
 - Sessions table auto-created by connect-pg-simple
 - Check design_guidelines.md for UI/UX standards
 
+## Engineering Standards (Mandatory)
+
+### 1. File Size Limits (Strict)
+- **Maximum Lines:** No file should exceed **250 lines** of code.
+- **Refactoring Rule:** If a file approaches this limit, refactor immediately by breaking it into smaller sub-modules, hooks, or service files.
+- **Why:** To ensure maintainability and reduce cognitive load for future edits.
+
+### 2. Testing Requirements
+- **Framework:** Use `Vitest` for both Frontend and Backend tests.
+- **Coverage Goal:** Functional Testing for Critical Paths (not meaningless 100% coverage).
+- **Requirement:** Every new "Service" or "Complex Logic" (like Scheduler, Overlap Validation) must have a corresponding `.test.ts` file that verifies:
+  1. Success cases
+  2. Failure/Edge cases (e.g., overlapping times)
+  3. Input validation errors
+
+### 3. Type Safety
+- **Strict TypeScript:** No use of `any`. Define Interfaces or Types for all data structures.
+- **Shared Types:** Keep all shared types in `shared/` folder (schema.ts, api-types.ts) for reuse between Frontend and Backend.
+
+### 4. Code Structure & Style
+- **Service-Controller Pattern:** Never write business logic inside Route handlers or UI components.
+  - *Bad:* Calculating overtime inside `routes.ts`
+  - *Good:* Calling `PayrollService.calculateOvertime()` inside the route
+- **Comments:** Add JSDoc/Docstrings to every function explaining *what* it does and *what* it returns.
+
+### 5. Error Handling
+- Never fail silently. Use global Error Handler middleware to catch and log errors.
+- Frontend must display user-friendly Toasts for errors (e.g., "Shift conflict detected") rather than generic "Error 500".
+
 ## Developer Handoff Guide
 
 ### Getting Started
