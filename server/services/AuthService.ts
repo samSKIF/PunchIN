@@ -8,6 +8,7 @@ import { storage } from "../storage";
 import { verifyPassword, verifyPin } from "../auth";
 import type { User } from "../../shared/schema";
 import type { AdminLoginResult, EmployeeLoginResult, AuthMethodsResult } from "./auth-types";
+import { UnauthorizedError, ForbiddenError } from "../middleware/errorHandler";
 
 export type { AdminLoginResult, EmployeeLoginResult, AuthMethodsResult };
 
@@ -16,30 +17,27 @@ export type { AdminLoginResult, EmployeeLoginResult, AuthMethodsResult };
  * @param username - The super admin username
  * @param password - The super admin password
  * @returns The authenticated user
- * @throws Error if credentials invalid, not super admin, or account inactive
+ * @throws UnauthorizedError if credentials invalid
+ * @throws ForbiddenError if not super admin or account inactive
  */
 export async function validateSuperAdminLogin(username: string, password: string): Promise<User> {
   const user = await storage.getUserByUsername(username);
   
-  if (!user) {
-    throw new Error("Invalid credentials");
-  }
-  
-  if (!user.passwordHash) {
-    throw new Error("Invalid credentials");
+  if (!user || !user.passwordHash) {
+    throw new UnauthorizedError("Invalid credentials");
   }
   
   const isValidPassword = await verifyPassword(password, user.passwordHash);
   if (!isValidPassword) {
-    throw new Error("Invalid credentials");
+    throw new UnauthorizedError("Invalid credentials");
   }
   
   if (user.role !== "super_admin") {
-    throw new Error("Super admin access required");
+    throw new ForbiddenError("Super admin access required");
   }
   
   if (!user.isActive) {
-    throw new Error("Account is inactive");
+    throw new ForbiddenError("Account is inactive");
   }
   
   return user;
@@ -50,30 +48,27 @@ export async function validateSuperAdminLogin(username: string, password: string
  * @param email - The admin email address
  * @param password - The admin password
  * @returns Object containing the authenticated user and their tenant
- * @throws Error if credentials invalid, not admin/manager, or account inactive
+ * @throws UnauthorizedError if credentials invalid
+ * @throws ForbiddenError if not admin/manager or account inactive
  */
 export async function validateAdminLogin(email: string, password: string): Promise<AdminLoginResult> {
   const user = await storage.getUserByEmail(email);
   
-  if (!user) {
-    throw new Error("Invalid credentials");
-  }
-  
-  if (!user.passwordHash) {
-    throw new Error("Invalid credentials");
+  if (!user || !user.passwordHash) {
+    throw new UnauthorizedError("Invalid credentials");
   }
   
   const isValidPassword = await verifyPassword(password, user.passwordHash);
   if (!isValidPassword) {
-    throw new Error("Invalid credentials");
+    throw new UnauthorizedError("Invalid credentials");
   }
   
   if (user.role !== "tenant_admin" && user.role !== "manager") {
-    throw new Error("Admin access required");
+    throw new ForbiddenError("Admin access required");
   }
   
   if (!user.isActive) {
-    throw new Error("Account is inactive");
+    throw new ForbiddenError("Account is inactive");
   }
   
   const tenant = user.tenantId ? await storage.getTenant(user.tenantId) ?? null : null;
@@ -87,7 +82,8 @@ export async function validateAdminLogin(email: string, password: string): Promi
  * @param username - The employee's username
  * @param pin - The employee's 4-digit PIN
  * @returns Object containing the authenticated user and their tenant
- * @throws Error if company code invalid, credentials wrong, or account inactive
+ * @throws UnauthorizedError if company code invalid or credentials wrong
+ * @throws ForbiddenError if account inactive
  */
 export async function validateEmployeeLogin(
   companyCode: string,
@@ -97,26 +93,22 @@ export async function validateEmployeeLogin(
   const tenant = await storage.getTenantByCompanyCode(companyCode);
   
   if (!tenant) {
-    throw new Error("Invalid company code, username or PIN. Please try again.");
+    throw new UnauthorizedError("Invalid company code, username or PIN. Please try again.");
   }
   
   const user = await storage.getUserByTenantAndUsername(tenant.id, username);
   
-  if (!user) {
-    throw new Error("Invalid company code, username or PIN. Please try again.");
-  }
-  
-  if (!user.pinHash) {
-    throw new Error("Invalid company code, username or PIN. Please try again.");
+  if (!user || !user.pinHash) {
+    throw new UnauthorizedError("Invalid company code, username or PIN. Please try again.");
   }
   
   const isValidPin = await verifyPin(pin, user.pinHash);
   if (!isValidPin) {
-    throw new Error("Invalid company code, username or PIN. Please try again.");
+    throw new UnauthorizedError("Invalid company code, username or PIN. Please try again.");
   }
   
   if (!user.isActive) {
-    throw new Error("Account is inactive");
+    throw new ForbiddenError("Account is inactive");
   }
   
   return { user, tenant };
@@ -128,7 +120,8 @@ export async function validateEmployeeLogin(
  * @param username - The employee's username
  * @param password - The employee's password
  * @returns Object containing the authenticated user and their tenant
- * @throws Error if company code invalid, credentials wrong, or account inactive
+ * @throws UnauthorizedError if company code invalid or credentials wrong
+ * @throws ForbiddenError if account inactive
  */
 export async function validateEmployeePasswordLogin(
   companyCode: string,
@@ -138,26 +131,22 @@ export async function validateEmployeePasswordLogin(
   const tenant = await storage.getTenantByCompanyCode(companyCode);
   
   if (!tenant) {
-    throw new Error("Invalid company code, username or password. Please try again.");
+    throw new UnauthorizedError("Invalid company code, username or password. Please try again.");
   }
   
   const user = await storage.getUserByTenantAndUsername(tenant.id, username);
   
-  if (!user) {
-    throw new Error("Invalid company code, username or password. Please try again.");
-  }
-  
-  if (!user.passwordHash) {
-    throw new Error("Invalid company code, username or password. Please try again.");
+  if (!user || !user.passwordHash) {
+    throw new UnauthorizedError("Invalid company code, username or password. Please try again.");
   }
   
   const isValidPassword = await verifyPassword(password, user.passwordHash);
   if (!isValidPassword) {
-    throw new Error("Invalid company code, username or password. Please try again.");
+    throw new UnauthorizedError("Invalid company code, username or password. Please try again.");
   }
   
   if (!user.isActive) {
-    throw new Error("Account is inactive");
+    throw new ForbiddenError("Account is inactive");
   }
   
   return { user, tenant };

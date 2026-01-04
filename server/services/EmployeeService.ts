@@ -7,6 +7,7 @@
 import { storage } from "../storage";
 import { hashPassword, hashPin, generatePin } from "../auth";
 import type { User } from "../../shared/schema";
+import { BadRequestError, NotFoundError, ConflictError } from "../middleware/errorHandler";
 import {
   DEFAULT_PASSWORD,
   type CreateEmployeeData,
@@ -22,26 +23,27 @@ export type { CreateEmployeeData, UpdateEmployeeData, CreateEmployeeResult, Upda
  * @param tenantId - The tenant ID
  * @param data - Employee creation data
  * @returns Created employee with generated credentials
- * @throws Error if validation fails
+ * @throws BadRequestError if validation fails
+ * @throws ConflictError if username already exists
  */
 export async function createEmployee(
   tenantId: string,
   data: CreateEmployeeData
 ): Promise<CreateEmployeeResult> {
   if (!data.fullName || !data.username) {
-    throw new Error("Full name and username are required");
+    throw new BadRequestError("Full name and username are required");
   }
 
   const role: "employee" | "manager" = 
     (data.role === "manager" || data.canManageSchedules) ? "manager" : "employee";
 
   if (role === "manager" && !data.email) {
-    throw new Error("Email is required for Manager and Admin roles");
+    throw new BadRequestError("Email is required for Manager and Admin roles");
   }
 
   const existingUser = await storage.getUserByTenantAndUsername(tenantId, data.username);
   if (existingUser) {
-    throw new Error("This username is already taken");
+    throw new ConflictError("This username is already taken");
   }
 
   const pin = role !== "manager" ? generatePin() : null;
@@ -100,7 +102,9 @@ export async function createEmployee(
  * @param employeeId - The employee ID
  * @param data - Update data
  * @returns Updated employee with new PIN if regenerated
- * @throws Error if validation fails
+ * @throws NotFoundError if employee not found
+ * @throws BadRequestError if validation fails
+ * @throws ConflictError if username already exists
  */
 export async function updateEmployee(
   tenantId: string,
@@ -110,7 +114,7 @@ export async function updateEmployee(
   const existing = await storage.getUser(employeeId);
   
   if (!existing || existing.tenantId !== tenantId) {
-    throw new Error("Employee not found");
+    throw new NotFoundError("Employee");
   }
 
   const newRole = data.role !== undefined 
@@ -122,13 +126,13 @@ export async function updateEmployee(
   const finalEmail = data.email !== undefined ? data.email : existing.email;
 
   if ((newRole === "manager" || newRole === "tenant_admin") && !finalEmail) {
-    throw new Error("Email is required for Manager and Admin roles");
+    throw new BadRequestError("Email is required for Manager and Admin roles");
   }
 
   if (data.username !== undefined && data.username !== existing.username) {
     const existingUser = await storage.getUserByTenantAndUsername(tenantId, data.username);
     if (existingUser) {
-      throw new Error("Username already exists in this company");
+      throw new ConflictError("Username already exists in this company");
     }
   }
 
@@ -174,7 +178,7 @@ export async function updateEmployee(
   const employee = await storage.updateUser(employeeId, updates);
   
   if (!employee) {
-    throw new Error("Failed to update employee");
+    throw new NotFoundError("Employee");
   }
 
   if (Array.isArray(data.skillRoleIds)) {
@@ -194,7 +198,7 @@ export async function updateEmployee(
  * @param employeeId - The employee ID to validate
  * @param tenantId - The tenant ID the employee should belong to
  * @returns The validated employee
- * @throws Error if employee not found or doesn't belong to tenant
+ * @throws NotFoundError if employee not found or doesn't belong to tenant
  */
 export async function validateEmployeeAccess(
   employeeId: string,
@@ -202,12 +206,8 @@ export async function validateEmployeeAccess(
 ): Promise<User> {
   const employee = await storage.getUser(employeeId);
 
-  if (!employee) {
-    throw new Error("Employee not found");
-  }
-
-  if (employee.tenantId !== tenantId) {
-    throw new Error("Employee not found");
+  if (!employee || employee.tenantId !== tenantId) {
+    throw new NotFoundError("Employee");
   }
 
   return employee;
