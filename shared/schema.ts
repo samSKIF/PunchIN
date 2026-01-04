@@ -157,6 +157,19 @@ export const userSkillRoles = pgTable("user_skill_roles", {
   uniqueIndex("user_skill_roles_unique_idx").on(table.userId, table.skillRoleId),
 ]);
 
+// User locations junction table - assigns employees to locations they can work at
+export const userLocations = pgTable("user_locations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  locationId: varchar("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  index("user_locations_user_idx").on(table.userId),
+  index("user_locations_location_idx").on(table.locationId),
+  // Unique constraint to prevent duplicate assignments
+  uniqueIndex("user_locations_unique_idx").on(table.userId, table.locationId),
+]);
+
 // Shift templates - predefined shift configurations for auto-scheduling
 export const shiftTemplates = pgTable("shift_templates", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -295,6 +308,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   timeEntries: many(timeEntries),
   schedules: many(schedules),
   userSkillRoles: many(userSkillRoles),
+  userLocations: many(userLocations),
   availability: many(employeeAvailability),
   webauthnCredentials: many(webauthnCredentials),
 }));
@@ -363,6 +377,17 @@ export const userSkillRolesRelations = relations(userSkillRoles, ({ one }) => ({
   skillRole: one(skillRoles, {
     fields: [userSkillRoles.skillRoleId],
     references: [skillRoles.id],
+  }),
+}));
+
+export const userLocationsRelations = relations(userLocations, ({ one }) => ({
+  user: one(users, {
+    fields: [userLocations.userId],
+    references: [users.id],
+  }),
+  location: one(locations, {
+    fields: [userLocations.locationId],
+    references: [locations.id],
   }),
 }));
 
@@ -445,6 +470,11 @@ export const insertUserSkillRoleSchema = createInsertSchema(userSkillRoles).omit
   createdAt: true,
 });
 
+export const insertUserLocationSchema = createInsertSchema(userLocations).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertShiftTemplateSchema = createInsertSchema(shiftTemplates).omit({
   id: true,
   createdAt: true,
@@ -499,6 +529,9 @@ export type InsertSkillRole = z.infer<typeof insertSkillRoleSchema>;
 
 export type UserSkillRole = typeof userSkillRoles.$inferSelect;
 export type InsertUserSkillRole = z.infer<typeof insertUserSkillRoleSchema>;
+
+export type UserLocation = typeof userLocations.$inferSelect;
+export type InsertUserLocation = z.infer<typeof insertUserLocationSchema>;
 
 export type ShiftTemplate = typeof shiftTemplates.$inferSelect;
 export type InsertShiftTemplate = z.infer<typeof insertShiftTemplateSchema>;
