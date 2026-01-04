@@ -3,112 +3,26 @@
  * @module services/EmployeeService
  * 
  * Provides employee management business logic.
- * Extracts operations from route handlers for better testability and reusability.
  */
 import { storage } from "../storage";
 import { hashPassword, hashPin, generatePin } from "../auth";
-import type { User, IdentityDocumentType, ManagerViewScope } from "@shared/schema";
+import type { User } from "../../shared/schema";
+import {
+  DEFAULT_PASSWORD,
+  type CreateEmployeeData,
+  type UpdateEmployeeData,
+  type CreateEmployeeResult,
+  type UpdateEmployeeResult,
+} from "./employee-types";
 
-const DEFAULT_PASSWORD = "123456";
-
-/**
- * Input data for creating a new employee
- */
-export interface CreateEmployeeData {
-  fullName: string;
-  username: string;
-  email?: string | null;
-  phone?: string | null;
-  role?: "employee" | "manager";
-  jobTitle?: string | null;
-  hourlyRate?: number | null;
-  maxWeeklyHours?: number | null;
-  overtimeAllowed?: boolean;
-  canEditOwnTimesheets?: boolean;
-  canManageSchedules?: boolean;
-  hiringDate?: Date | null;
-  profilePictureUrl?: string | null;
-  identityDocumentType?: IdentityDocumentType | null;
-  identityDocumentNumber?: string | null;
-  identityDocumentUrl?: string | null;
-  managerViewScope?: ManagerViewScope | null;
-}
-
-/**
- * Input data for updating an existing employee
- */
-export interface UpdateEmployeeData {
-  fullName?: string;
-  username?: string;
-  email?: string | null;
-  phone?: string | null;
-  role?: "employee" | "manager" | "tenant_admin";
-  jobTitle?: string | null;
-  hourlyRate?: number | null;
-  maxWeeklyHours?: number | null;
-  overtimeAllowed?: boolean;
-  canEditOwnTimesheets?: boolean;
-  canManageSchedules?: boolean;
-  isActive?: boolean;
-  password?: string;
-  regeneratePin?: boolean;
-  hiringDate?: Date | null;
-  profilePictureUrl?: string | null;
-  identityDocumentType?: IdentityDocumentType | null;
-  identityDocumentNumber?: string | null;
-  identityDocumentUrl?: string | null;
-  managerViewScope?: ManagerViewScope | null;
-  skillRoleIds?: string[];
-}
-
-/**
- * Result of creating a new employee
- */
-export interface CreateEmployeeResult {
-  employee: User;
-  generatedPin?: string;
-  defaultPassword?: string;
-  message?: string;
-}
-
-/**
- * Result of updating an employee
- */
-export interface UpdateEmployeeResult {
-  employee: User;
-  generatedPin?: string;
-}
+export type { CreateEmployeeData, UpdateEmployeeData, CreateEmployeeResult, UpdateEmployeeResult };
 
 /**
  * Creates a new employee for a tenant.
- * 
- * - Validates required fields (fullName, username)
- * - Checks username uniqueness within the tenant
- * - Requires email for manager roles
- * - Generates PIN for employees or sets default password for managers
- * - Sets up default availability for all days
- * 
- * @param tenantId - The tenant ID to create the employee under
- * @param data - The employee creation data
- * @returns Object containing the created employee and generated credentials
- * @throws Error if validation fails or username already exists
- * 
- * @example
- * ```typescript
- * try {
- *   const result = await createEmployee("tenant-123", {
- *     fullName: "John Smith",
- *     username: "jsmith",
- *     role: "employee"
- *   });
- *   console.log("Created employee:", result.employee.fullName);
- *   if (result.generatedPin) {
- *     console.log("PIN:", result.generatedPin);
- *   }
- * } catch (error) {
- *   console.error("Failed to create employee:", error.message);
- * }
- * ```
+ * @param tenantId - The tenant ID
+ * @param data - Employee creation data
+ * @returns Created employee with generated credentials
+ * @throws Error if validation fails
  */
 export async function createEmployee(
   tenantId: string,
@@ -182,32 +96,11 @@ export async function createEmployee(
 
 /**
  * Updates an existing employee.
- * 
- * - Validates the employee exists and belongs to the tenant
- * - Checks username uniqueness if being changed
- * - Requires email for manager/admin roles
- * - Handles password updates and PIN regeneration
- * - Updates skill role assignments if provided
- * 
- * @param tenantId - The tenant ID the employee belongs to
- * @param employeeId - The ID of the employee to update
- * @param data - The update data
- * @returns Object containing the updated employee and new PIN if regenerated
- * @throws Error if employee not found, validation fails, or username already exists
- * 
- * @example
- * ```typescript
- * try {
- *   const result = await updateEmployee("tenant-123", "emp-456", {
- *     fullName: "John A. Smith",
- *     role: "manager",
- *     email: "john@company.com"
- *   });
- *   console.log("Updated employee:", result.employee.fullName);
- * } catch (error) {
- *   console.error("Failed to update employee:", error.message);
- * }
- * ```
+ * @param tenantId - The tenant ID
+ * @param employeeId - The employee ID
+ * @param data - Update data
+ * @returns Updated employee with new PIN if regenerated
+ * @throws Error if validation fails
  */
 export async function updateEmployee(
   tenantId: string,
@@ -298,21 +191,10 @@ export async function updateEmployee(
 
 /**
  * Validates that an employee exists and belongs to the specified tenant.
- * 
  * @param employeeId - The employee ID to validate
  * @param tenantId - The tenant ID the employee should belong to
  * @returns The validated employee
  * @throws Error if employee not found or doesn't belong to tenant
- * 
- * @example
- * ```typescript
- * try {
- *   const employee = await validateEmployeeAccess("emp-456", "tenant-123");
- *   console.log("Employee validated:", employee.fullName);
- * } catch (error) {
- *   console.error("Access denied:", error.message);
- * }
- * ```
  */
 export async function validateEmployeeAccess(
   employeeId: string,

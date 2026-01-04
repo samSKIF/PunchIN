@@ -3,54 +3,20 @@
  * @module services/AuthService
  * 
  * Provides authentication validation logic for different user types.
- * Extracts business logic from route handlers for better testability and reusability.
  */
 import { storage } from "../storage";
 import { verifyPassword, verifyPin } from "../auth";
-import type { User, Tenant } from "@shared/schema";
+import type { User } from "../../shared/schema";
+import type { AdminLoginResult, EmployeeLoginResult, AuthMethodsResult } from "./auth-types";
 
-/**
- * Result of a successful admin login
- */
-export interface AdminLoginResult {
-  user: User;
-  tenant: Tenant | null;
-}
-
-/**
- * Result of a successful employee login
- */
-export interface EmployeeLoginResult {
-  user: User;
-  tenant: Tenant;
-}
-
-/**
- * Available authentication methods for a user
- */
-export interface AuthMethodsResult {
-  hasPin: boolean;
-  hasPassword: boolean;
-  hasWebauthn: boolean;
-}
+export type { AdminLoginResult, EmployeeLoginResult, AuthMethodsResult };
 
 /**
  * Validates super admin login credentials.
- * 
  * @param username - The super admin username
  * @param password - The super admin password
  * @returns The authenticated user
- * @throws Error if credentials are invalid, user is not a super admin, or account is inactive
- * 
- * @example
- * ```typescript
- * try {
- *   const user = await validateSuperAdminLogin("admin", "password123");
- *   console.log("Logged in as:", user.username);
- * } catch (error) {
- *   console.error("Login failed:", error.message);
- * }
- * ```
+ * @throws Error if credentials invalid, not super admin, or account inactive
  */
 export async function validateSuperAdminLogin(username: string, password: string): Promise<User> {
   const user = await storage.getUserByUsername(username);
@@ -81,21 +47,10 @@ export async function validateSuperAdminLogin(username: string, password: string
 
 /**
  * Validates tenant admin or manager login credentials.
- * 
  * @param email - The admin email address
  * @param password - The admin password
- * @returns Object containing the authenticated user and their tenant (if any)
- * @throws Error if credentials are invalid, user is not an admin/manager, or account is inactive
- * 
- * @example
- * ```typescript
- * try {
- *   const { user, tenant } = await validateAdminLogin("admin@company.com", "password123");
- *   console.log("Logged in as:", user.fullName, "for tenant:", tenant?.name);
- * } catch (error) {
- *   console.error("Login failed:", error.message);
- * }
- * ```
+ * @returns Object containing the authenticated user and their tenant
+ * @throws Error if credentials invalid, not admin/manager, or account inactive
  */
 export async function validateAdminLogin(email: string, password: string): Promise<AdminLoginResult> {
   const user = await storage.getUserByEmail(email);
@@ -128,22 +83,11 @@ export async function validateAdminLogin(email: string, password: string): Promi
 
 /**
  * Validates employee login using company code, username, and PIN.
- * 
  * @param companyCode - The tenant's company code
  * @param username - The employee's username
  * @param pin - The employee's 4-digit PIN
  * @returns Object containing the authenticated user and their tenant
- * @throws Error if company code is invalid, credentials are wrong, or account is inactive
- * 
- * @example
- * ```typescript
- * try {
- *   const { user, tenant } = await validateEmployeeLogin("ACME", "jsmith", "1234");
- *   console.log("Employee logged in:", user.fullName);
- * } catch (error) {
- *   console.error("Login failed:", error.message);
- * }
- * ```
+ * @throws Error if company code invalid, credentials wrong, or account inactive
  */
 export async function validateEmployeeLogin(
   companyCode: string,
@@ -180,22 +124,11 @@ export async function validateEmployeeLogin(
 
 /**
  * Validates employee login using company code, username, and password.
- * 
  * @param companyCode - The tenant's company code
  * @param username - The employee's username
  * @param password - The employee's password
  * @returns Object containing the authenticated user and their tenant
- * @throws Error if company code is invalid, credentials are wrong, or account is inactive
- * 
- * @example
- * ```typescript
- * try {
- *   const { user, tenant } = await validateEmployeePasswordLogin("ACME", "jsmith", "securePass123");
- *   console.log("Employee logged in:", user.fullName);
- * } catch (error) {
- *   console.error("Login failed:", error.message);
- * }
- * ```
+ * @throws Error if company code invalid, credentials wrong, or account inactive
  */
 export async function validateEmployeePasswordLogin(
   companyCode: string,
@@ -232,21 +165,9 @@ export async function validateEmployeePasswordLogin(
 
 /**
  * Checks which authentication methods are available for a user.
- * 
  * @param companyCode - The tenant's company code
  * @param username - The user's username
- * @returns Object indicating which auth methods are configured (PIN, password, WebAuthn)
- * 
- * @example
- * ```typescript
- * const methods = await checkAuthMethods("ACME", "jsmith");
- * if (methods.hasWebauthn) {
- *   console.log("User can login with biometrics");
- * }
- * if (methods.hasPin) {
- *   console.log("User can login with PIN");
- * }
- * ```
+ * @returns Object indicating which auth methods are configured
  */
 export async function checkAuthMethods(
   companyCode: string,
