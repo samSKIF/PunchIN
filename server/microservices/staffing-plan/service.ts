@@ -18,15 +18,19 @@ const DAYS_ORDER: DayOfWeek[] = [
  * @param tenantId - Tenant ID
  * @param request - Create request data
  * @returns The created staffing plan with details
- * @throws Error if name already exists or validation fails
+ * @throws Error if business key conflict or validation fails
  */
 export async function createStaffingPlan(
   tenantId: string,
   request: CreateStaffingPlanRequest
 ): Promise<StaffingPlanWithDetails> {
-  const isUnique = await storage.isNameUnique(tenantId, request.name);
-  if (!isUnique) {
-    throw new Error(`Staffing plan "${request.name}" already exists`);
+  // Check uniqueness by business key (location + day + skill + time)
+  const exists = await storage.existsByBusinessKey(
+    tenantId, request.locationId ?? null, request.dayOfWeek,
+    request.skillRoleId, request.startTime, request.endTime
+  );
+  if (exists) {
+    throw new Error(`Staffing plan for this skill/day/time already exists`);
   }
 
   validateTimeRange(request.startTime, request.endTime);
@@ -70,18 +74,31 @@ export async function updateStaffingPlan(
     throw new Error("Staffing plan not found");
   }
 
-  if (request.name && request.name !== existing.name) {
-    const isUnique = await storage.isNameUnique(tenantId, request.name, planId);
-    if (!isUnique) {
-      throw new Error(`Staffing plan "${request.name}" already exists`);
+  // Check if business key fields are changing
+  const newLocationId = request.locationId !== undefined ? request.locationId : existing.locationId;
+  const newDayOfWeek = request.dayOfWeek ?? existing.dayOfWeek;
+  const newSkillRoleId = request.skillRoleId ?? existing.skillRoleId;
+  const newStartTime = request.startTime ?? existing.startTime;
+  const newEndTime = request.endTime ?? existing.endTime;
+
+  // If any business key field is changing, validate uniqueness
+  const keyChanging = newLocationId !== existing.locationId ||
+    newDayOfWeek !== existing.dayOfWeek ||
+    newSkillRoleId !== existing.skillRoleId ||
+    newStartTime !== existing.startTime ||
+    newEndTime !== existing.endTime;
+
+  if (keyChanging) {
+    const exists = await storage.existsByBusinessKey(
+      tenantId, newLocationId, newDayOfWeek, newSkillRoleId, newStartTime, newEndTime, planId
+    );
+    if (exists) {
+      throw new Error(`Staffing plan for this skill/day/time already exists`);
     }
   }
 
   if (request.startTime || request.endTime) {
-    validateTimeRange(
-      request.startTime ?? existing.startTime,
-      request.endTime ?? existing.endTime
-    );
+    validateTimeRange(newStartTime, newEndTime);
   }
 
   if (request.requiredCount !== undefined) {
@@ -162,7 +179,7 @@ export async function getStaffingPlansByDay(
 
 /**
  * Creates multiple staffing plans in a single operation
- * Uses the same validation as single create to ensure uniqueness
+ * Checks uniqueness by business key (location + day + skill + time)
  * @param tenantId - Tenant ID
  * @param entries - Array of create requests
  * @returns Created plans and any errors
@@ -173,20 +190,25 @@ export async function bulkCreateStaffingPlans(
 ): Promise<BulkCreateStaffingPlanResponse> {
   const created: StaffingPlanWithDetails[] = [];
   const errors: { index: number; message: string }[] = [];
-  const usedNames = new Set<string>();
+  const usedKeys = new Set<string>();
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     try {
-      // Check for duplicate names within the batch
-      if (usedNames.has(entry.name)) {
-        throw new Error(`Duplicate name "${entry.name}" in batch`);
+      const businessKey = `${entry.locationId || ""}|${entry.dayOfWeek}|${entry.skillRoleId}|${entry.startTime}|${entry.endTime}`;
+      
+      // Check for duplicates within the batch
+      if (usedKeys.has(businessKey)) {
+        throw new Error(`Duplicate entry for this skill/time in batch`);
       }
 
-      // Check uniqueness against existing plans in DB
-      const isUnique = await storage.isNameUnique(tenantId, entry.name);
-      if (!isUnique) {
-        throw new Error(`Staffing plan "${entry.name}" already exists`);
+      // Check uniqueness against existing plans in DB by business key
+      const exists = await storage.existsByBusinessKey(
+        tenantId, entry.locationId ?? null, entry.dayOfWeek,
+        entry.skillRoleId, entry.startTime, entry.endTime
+      );
+      if (exists) {
+        throw new Error(`Staffing plan for this skill/day/time already exists`);
       }
 
       validateTimeRange(entry.startTime, entry.endTime);
@@ -205,7 +227,7 @@ export async function bulkCreateStaffingPlans(
         isActive: entry.isActive ?? true,
       });
 
-      usedNames.add(entry.name);
+      usedKeys.add(businessKey);
       const result = await storage.getPlanById(plan.id, tenantId);
       if (result) created.push(result);
     } catch (error) {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as service from "./service";
 import * as storage from "./storage";
+import type { StaffingPlanWithDetails } from "./types";
 
 vi.mock("./storage");
 
@@ -41,7 +42,7 @@ const mockPlan = {
   createdAt: new Date(),
   skillRole: mockSkillRole,
   location: mockLocation,
-};
+} as StaffingPlanWithDetails;
 
 describe("StaffingPlanService", () => {
   beforeEach(() => {
@@ -50,7 +51,7 @@ describe("StaffingPlanService", () => {
 
   describe("createStaffingPlan", () => {
     it("should create a staffing plan", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(false);
       vi.mocked(storage.createPlan).mockResolvedValue({
         ...mockPlan,
         skillRole: undefined as never,
@@ -72,8 +73,8 @@ describe("StaffingPlanService", () => {
       expect(storage.createPlan).toHaveBeenCalled();
     });
 
-    it("should throw error if name already exists", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(false);
+    it("should throw error if business key already exists", async () => {
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(true);
 
       await expect(
         service.createStaffingPlan("tenant-1", {
@@ -84,11 +85,11 @@ describe("StaffingPlanService", () => {
           startTime: "09:00",
           endTime: "17:00",
         })
-      ).rejects.toThrow('Staffing plan "Morning Server Coverage" already exists');
+      ).rejects.toThrow("Staffing plan for this skill/day/time already exists");
     });
 
     it("should throw error for invalid time format", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(false);
 
       await expect(
         service.createStaffingPlan("tenant-1", {
@@ -103,7 +104,7 @@ describe("StaffingPlanService", () => {
     });
 
     it("should throw error for invalid required count", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(false);
 
       await expect(
         service.createStaffingPlan("tenant-1", {
@@ -166,17 +167,17 @@ describe("StaffingPlanService", () => {
 
   describe("updateStaffingPlan", () => {
     it("should update plan fields", async () => {
+      const updatedPlan = { ...mockPlan, name: "Updated Coverage" } as StaffingPlanWithDetails;
       vi.mocked(storage.getPlanById)
         .mockResolvedValueOnce(mockPlan)
-        .mockResolvedValueOnce({ ...mockPlan, name: "Updated Coverage" });
-      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
-      vi.mocked(storage.updatePlan).mockResolvedValue({ ...mockPlan, name: "Updated Coverage" });
+        .mockResolvedValueOnce(updatedPlan);
+      vi.mocked(storage.updatePlan).mockResolvedValue(updatedPlan);
 
       const result = await service.updateStaffingPlan("tenant-1", "plan-1", {
         name: "Updated Coverage",
       });
 
-      expect(result?.name).toBe("Updated Coverage");
+      expect(result).toMatchObject({ name: "Updated Coverage" });
     });
 
     it("should throw error for non-existent plan", async () => {
@@ -187,26 +188,28 @@ describe("StaffingPlanService", () => {
       ).rejects.toThrow("Staffing plan not found");
     });
 
-    it("should throw error on name conflict", async () => {
+    it("should throw error on business key conflict", async () => {
       vi.mocked(storage.getPlanById).mockResolvedValue(mockPlan);
-      vi.mocked(storage.isNameUnique).mockResolvedValue(false);
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(true);
 
       await expect(
-        service.updateStaffingPlan("tenant-1", "plan-1", { name: "Duplicate Name" })
-      ).rejects.toThrow('Staffing plan "Duplicate Name" already exists');
+        service.updateStaffingPlan("tenant-1", "plan-1", { dayOfWeek: "tuesday" })
+      ).rejects.toThrow("Staffing plan for this skill/day/time already exists");
     });
 
-    it("should update required count", async () => {
+    it("should update required count without business key check", async () => {
+      const updatedPlan = { ...mockPlan, requiredCount: 5 } as StaffingPlanWithDetails;
       vi.mocked(storage.getPlanById)
         .mockResolvedValueOnce(mockPlan)
-        .mockResolvedValueOnce({ ...mockPlan, requiredCount: 5 });
-      vi.mocked(storage.updatePlan).mockResolvedValue({ ...mockPlan, requiredCount: 5 });
+        .mockResolvedValueOnce(updatedPlan);
+      vi.mocked(storage.updatePlan).mockResolvedValue(updatedPlan);
 
       const result = await service.updateStaffingPlan("tenant-1", "plan-1", {
         requiredCount: 5,
       });
 
-      expect(result?.requiredCount).toBe(5);
+      expect(result).toMatchObject({ requiredCount: 5 });
+      expect(storage.existsByBusinessKey).not.toHaveBeenCalled();
     });
   });
 
@@ -229,7 +232,7 @@ describe("StaffingPlanService", () => {
 
   describe("bulkCreateStaffingPlans", () => {
     it("should create multiple plans successfully", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(false);
       vi.mocked(storage.createPlan).mockResolvedValue({
         ...mockPlan,
         skillRole: undefined as never,
@@ -239,15 +242,15 @@ describe("StaffingPlanService", () => {
 
       const result = await service.bulkCreateStaffingPlans("tenant-1", [
         { name: "Plan 1", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
-        { name: "Plan 2", dayOfWeek: "tuesday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
+        { name: "Plan 2", dayOfWeek: "tuesday", skillRoleId: "skill-2", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
       ]);
 
       expect(result.created).toHaveLength(2);
       expect(result.errors).toHaveLength(0);
     });
 
-    it("should reject duplicate names within batch", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+    it("should reject duplicate business keys within batch", async () => {
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(false);
       vi.mocked(storage.createPlan).mockResolvedValue({
         ...mockPlan,
         skillRole: undefined as never,
@@ -256,20 +259,20 @@ describe("StaffingPlanService", () => {
       vi.mocked(storage.getPlanById).mockResolvedValue(mockPlan);
 
       const result = await service.bulkCreateStaffingPlans("tenant-1", [
-        { name: "Same Name", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
-        { name: "Same Name", dayOfWeek: "tuesday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
+        { name: "Plan 1", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
+        { name: "Plan 2", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
       ]);
 
       expect(result.created).toHaveLength(1);
       expect(result.errors).toHaveLength(1);
-      expect(result.errors[0].message).toContain("Duplicate name");
+      expect(result.errors[0].message).toContain("Duplicate entry");
     });
 
-    it("should reject names that exist in database", async () => {
-      vi.mocked(storage.isNameUnique).mockResolvedValue(false);
+    it("should reject entries that exist in database", async () => {
+      vi.mocked(storage.existsByBusinessKey).mockResolvedValue(true);
 
       const result = await service.bulkCreateStaffingPlans("tenant-1", [
-        { name: "Existing Name", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
+        { name: "Existing Plan", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
       ]);
 
       expect(result.created).toHaveLength(0);
@@ -278,9 +281,9 @@ describe("StaffingPlanService", () => {
     });
 
     it("should handle partial failures", async () => {
-      vi.mocked(storage.isNameUnique)
-        .mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(false);
+      vi.mocked(storage.existsByBusinessKey)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true);
       vi.mocked(storage.createPlan).mockResolvedValue({
         ...mockPlan,
         skillRole: undefined as never,
@@ -290,7 +293,7 @@ describe("StaffingPlanService", () => {
 
       const result = await service.bulkCreateStaffingPlans("tenant-1", [
         { name: "Valid Plan", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
-        { name: "Duplicate Plan", dayOfWeek: "tuesday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
+        { name: "Duplicate Plan", dayOfWeek: "tuesday", skillRoleId: "skill-2", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
       ]);
 
       expect(result.created).toHaveLength(1);

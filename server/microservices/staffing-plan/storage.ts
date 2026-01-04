@@ -1,6 +1,6 @@
 import { db } from "../../db";
 import { staffingPlans, skillRoles, locations } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import type { InsertStaffingPlan, DayOfWeek } from "@shared/schema";
 import type { StaffingPlanWithDetails, StaffingPlanFilters } from "./types";
 
@@ -137,4 +137,42 @@ export async function getPlansByDay(
     orderBy: (p, { asc }) => [asc(p.startTime)],
   });
   return plans as StaffingPlanWithDetails[];
+}
+
+/**
+ * Checks if a staffing plan with the same business key already exists
+ * Business key: locationId + dayOfWeek + skillRoleId + startTime + endTime
+ * @param tenantId - Tenant ID
+ * @param locationId - Location ID (null for all locations)
+ * @param dayOfWeek - Day of week
+ * @param skillRoleId - Skill role ID
+ * @param startTime - Start time
+ * @param endTime - End time
+ * @param excludeId - Optional ID to exclude (for updates)
+ * @returns True if a duplicate exists
+ */
+export async function existsByBusinessKey(
+  tenantId: string,
+  locationId: string | null,
+  dayOfWeek: DayOfWeek,
+  skillRoleId: string,
+  startTime: string,
+  endTime: string,
+  excludeId?: string
+): Promise<boolean> {
+  const conditions = [
+    eq(staffingPlans.tenantId, tenantId),
+    eq(staffingPlans.dayOfWeek, dayOfWeek),
+    eq(staffingPlans.skillRoleId, skillRoleId),
+    eq(staffingPlans.startTime, startTime),
+    eq(staffingPlans.endTime, endTime),
+  ];
+  // Handle null locationId explicitly - must match null exactly
+  if (locationId === null) {
+    conditions.push(isNull(staffingPlans.locationId));
+  } else {
+    conditions.push(eq(staffingPlans.locationId, locationId));
+  }
+  const existing = await db.query.staffingPlans.findFirst({ where: and(...conditions) });
+  return !!existing && existing.id !== excludeId;
 }

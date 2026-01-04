@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Plus, Users2, Clock, Trash2, Copy } from "lucide-react";
+import { Plus, Users2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { StaffingPlanDialog } from "@/components/staffing-plan/staffing-plan-dialog";
 import { DuplicateDialog } from "@/components/staffing-plan/duplicate-dialog";
+import { ShiftBlock, groupPlansByShift } from "@/components/staffing-plan/shift-block";
 import type { StaffingPlan, SkillRole, Location, DayOfWeek } from "@shared/schema";
 
 interface StaffingPlanWithDetails extends StaffingPlan {
@@ -114,23 +115,16 @@ export default function StaffingPlanPage() {
                     <p className="text-sm text-muted-foreground">No requirements set</p>
                   ) : (
                     <div className="space-y-2">
-                      {day.plans.map((plan) => (
-                        <div key={plan.id} className="flex items-start justify-between gap-2 p-2 rounded-md bg-muted/50" data-testid={`staffing-plan-item-${plan.id}`}>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: plan.skillRole.color || "#6366f1" }} />
-                              <span className="text-sm font-medium truncate">{plan.skillRole.name}</span>
-                              <span className="text-sm font-bold">x{plan.requiredCount}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-                              <Clock className="h-3 w-3" />
-                              <span>{plan.startTime} - {plan.endTime}</span>
-                            </div>
-                          </div>
-                          <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(plan.id)} disabled={deleteMutation.isPending} aria-label={`Delete ${plan.skillRole.name} requirement`} data-testid={`button-delete-plan-${plan.id}`}>
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
+                      {groupPlansByShift(day.plans).map((shift) => (
+                        <ShiftBlock
+                          key={shift.key}
+                          shiftKey={shift.key}
+                          startTime={shift.startTime}
+                          endTime={shift.endTime}
+                          plans={shift.plans}
+                          onDelete={(id) => deleteMutation.mutate(id)}
+                          isDeleting={deleteMutation.isPending}
+                        />
                       ))}
                     </div>
                   )}
