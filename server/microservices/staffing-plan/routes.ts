@@ -1,151 +1,125 @@
-import { Router, type Request, type Response } from "express";
+import { Router } from "express";
+import { z } from "zod";
 import { requireAuth, requireRole } from "../../auth";
 import * as service from "./service";
-import type { CreateStaffingPlanRequest, UpdateStaffingPlanRequest } from "./types";
+import type { StaffingPlanFilters } from "./types";
 import type { DayOfWeek } from "@shared/schema";
 
 const router = Router();
 
-/** All routes require authentication and admin/manager role */
-router.use(requireAuth, requireRole("tenant_admin", "manager"));
+const dayOfWeekValues = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 
-/**
- * GET /api/staffing-plan
- * Lists all staffing plans for the tenant
- */
-router.get("/", async (req: Request, res: Response) => {
-  try {
-    const tenantId = req.session.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: "Tenant context required" });
-    }
-
-    const { locationId, skillRoleId, dayOfWeek, isActive } = req.query;
-    
-    const plans = await service.listStaffingPlans(tenantId, {
-      locationId: locationId as string | undefined,
-      skillRoleId: skillRoleId as string | undefined,
-      dayOfWeek: dayOfWeek as DayOfWeek | undefined,
-      isActive: isActive === "true" ? true : isActive === "false" ? false : undefined,
-    });
-
-    return res.json(plans);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to list staffing plans";
-    return res.status(500).json({ error: message });
-  }
+const createPlanSchema = z.object({
+  name: z.string().min(1, "Name is required"),
+  dayOfWeek: z.enum(dayOfWeekValues, { errorMap: () => ({ message: "Invalid day of week" }) }),
+  skillRoleId: z.string().min(1, "Skill role is required"),
+  requiredCount: z.number().int().min(1, "At least 1 staff required"),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Time must be HH:MM format"),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Time must be HH:MM format"),
+  locationId: z.string().nullable().optional(),
+  priority: z.number().int().min(1).max(10).optional(),
+  isActive: z.boolean().optional(),
 });
 
-/**
- * GET /api/staffing-plan/by-day
- * Gets staffing plans grouped by day of week
- */
-router.get("/by-day", async (req: Request, res: Response) => {
+const updatePlanSchema = createPlanSchema.partial();
+
+/** POST /api/staffing-plan - Create a new staffing plan */
+router.post("/", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
   try {
     const tenantId = req.session.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: "Tenant context required" });
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
+
+    const parsed = createPlanSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.errors[0].message });
     }
 
-    const plansByDay = await service.getStaffingPlansByDay(tenantId);
-    return res.json(plansByDay);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to get staffing plans by day";
-    return res.status(500).json({ error: message });
-  }
-});
-
-/**
- * GET /api/staffing-plan/:id
- * Gets a single staffing plan by ID
- */
-router.get("/:id", async (req: Request, res: Response) => {
-  try {
-    const tenantId = req.session.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: "Tenant context required" });
-    }
-
-    const plan = await service.getStaffingPlan(tenantId, req.params.id);
-    if (!plan) {
-      return res.status(404).json({ error: "Staffing plan not found" });
-    }
-
-    return res.json(plan);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to get staffing plan";
-    return res.status(500).json({ error: message });
-  }
-});
-
-/**
- * POST /api/staffing-plan
- * Creates a new staffing plan
- */
-router.post("/", async (req: Request, res: Response) => {
-  try {
-    const tenantId = req.session.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: "Tenant context required" });
-    }
-
-    const request = req.body as CreateStaffingPlanRequest;
-    
-    if (!request.name || !request.dayOfWeek || !request.skillRoleId || 
-        !request.requiredCount || !request.startTime || !request.endTime) {
-      return res.status(400).json({ 
-        error: "Name, dayOfWeek, skillRoleId, requiredCount, startTime, and endTime are required" 
-      });
-    }
-
-    const plan = await service.createStaffingPlan(tenantId, request);
-    return res.status(201).json(plan);
+    const plan = await service.createStaffingPlan(tenantId, parsed.data);
+    res.status(201).json(plan);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to create staffing plan";
-    const status = message.includes("already exists") ? 409 : 400;
-    return res.status(status).json({ error: message });
+    res.status(400).json({ error: message });
   }
 });
 
-/**
- * PATCH /api/staffing-plan/:id
- * Updates an existing staffing plan
- */
-router.patch("/:id", async (req: Request, res: Response) => {
+/** GET /api/staffing-plan - List all staffing plans */
+router.get("/", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
   try {
     const tenantId = req.session.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: "Tenant context required" });
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
+
+    const filters: StaffingPlanFilters = {};
+    if (req.query.locationId) filters.locationId = String(req.query.locationId);
+    if (req.query.skillRoleId) filters.skillRoleId = String(req.query.skillRoleId);
+    if (req.query.dayOfWeek) filters.dayOfWeek = String(req.query.dayOfWeek) as DayOfWeek;
+    if (req.query.isActive !== undefined) filters.isActive = req.query.isActive === "true";
+
+    const plans = await service.listStaffingPlans(tenantId, filters);
+    res.json({ plans, total: plans.length });
+  } catch (error) {
+    res.status(500).json({ error: "Failed to list staffing plans" });
+  }
+});
+
+/** GET /api/staffing-plan/by-day - Get staffing plans grouped by day */
+router.get("/by-day", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
+  try {
+    const tenantId = req.session.tenantId;
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
+
+    const plansByDay = await service.getStaffingPlansByDay(tenantId);
+    res.json(plansByDay);
+  } catch (error) {
+    res.status(500).json({ error: "Failed to get staffing plans by day" });
+  }
+});
+
+/** GET /api/staffing-plan/:id - Get a single staffing plan */
+router.get("/:id", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
+  try {
+    const tenantId = req.session.tenantId;
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
+
+    const plan = await service.getStaffingPlan(tenantId, req.params.id);
+    if (!plan) return res.status(404).json({ error: "Staffing plan not found" });
+    res.json(plan);
+  } catch (error) {
+    res.status(500).json({ error: "Failed to get staffing plan" });
+  }
+});
+
+/** PATCH /api/staffing-plan/:id - Update a staffing plan */
+router.patch("/:id", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
+  try {
+    const tenantId = req.session.tenantId;
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
+
+    const parsed = updatePlanSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.errors[0].message });
     }
 
-    const request = req.body as UpdateStaffingPlanRequest;
-    const plan = await service.updateStaffingPlan(tenantId, req.params.id, request);
-    return res.json(plan);
+    const plan = await service.updateStaffingPlan(tenantId, req.params.id, parsed.data);
+    res.json(plan);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update staffing plan";
-    const status = message.includes("not found") ? 404 : 
-                   message.includes("already exists") ? 409 : 400;
-    return res.status(status).json({ error: message });
+    const status = message.includes("not found") ? 404 : 400;
+    res.status(status).json({ error: message });
   }
 });
 
-/**
- * DELETE /api/staffing-plan/:id
- * Deletes a staffing plan
- */
-router.delete("/:id", async (req: Request, res: Response) => {
+/** DELETE /api/staffing-plan/:id - Delete a staffing plan */
+router.delete("/:id", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
   try {
     const tenantId = req.session.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: "Tenant context required" });
-    }
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
 
     await service.deleteStaffingPlan(tenantId, req.params.id);
-    return res.status(204).send();
+    res.status(204).send();
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to delete staffing plan";
     const status = message.includes("not found") ? 404 : 500;
-    return res.status(status).json({ error: message });
+    res.status(status).json({ error: message });
   }
 });
 

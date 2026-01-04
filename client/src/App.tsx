@@ -115,7 +115,7 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={StaffingPlanPage} 
-            allowedRoles={["tenant_admin"]} 
+            allowedRoles={["tenant_admin", "manager"]} 
           />
         )}
       </Route>

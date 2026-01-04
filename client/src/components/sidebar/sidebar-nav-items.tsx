@@ -36,7 +36,7 @@ export const scheduleGroup: NavGroup = {
     { title: "Team Availability", href: "/admin/availability", icon: UserCog, testId: "nav-availability" },
     { title: "Roles / Skills", href: "/admin/skill-roles", icon: Tag, testId: "nav-skill-roles" },
     { title: "Shift Settings", href: "/admin/shift-settings", icon: ClipboardList, testId: "nav-shift-settings", adminOnly: true },
-    { title: "Staffing Plan", href: "/admin/staffing-plan", icon: Users2, testId: "nav-staffing-plan", adminOnly: true },
+    { title: "Staffing Plan", href: "/admin/staffing-plan", icon: Users2, testId: "nav-staffing-plan" },
   ],
 };
 

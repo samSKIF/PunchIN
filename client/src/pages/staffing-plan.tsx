@@ -10,35 +10,15 @@ import { AdminLayout } from "@/components/admin-layout";
 import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { StaffingPlanDialog } from "@/components/staffing-plan/staffing-plan-dialog";
-import type { DayOfWeek } from "@shared/schema";
+import type { StaffingPlan, SkillRole, Location, DayOfWeek } from "@shared/schema";
 
-interface SkillRole {
-  id: string;
-  name: string;
-  description?: string;
-}
-
-interface Location {
-  id: string;
-  name: string;
-}
-
-interface StaffingPlanWithDetails {
-  id: string;
-  name: string;
-  tenantId: string;
-  locationId: string | null;
-  dayOfWeek: DayOfWeek;
-  skillRoleId: string;
-  requiredCount: number;
-  startTime: string;
-  endTime: string;
-  priority: number;
-  isActive: boolean;
+/** Extended staffing plan with related entities */
+interface StaffingPlanWithDetails extends StaffingPlan {
   skillRole: SkillRole;
   location: Location | null;
 }
 
+/** Grouped staffing plans by day */
 interface StaffingPlansByDay {
   dayOfWeek: DayOfWeek;
   plans: StaffingPlanWithDetails[];
@@ -56,7 +36,7 @@ export default function StaffingPlanPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<StaffingPlanWithDetails | null>(null);
 
-  const isAdmin = user?.role === "tenant_admin";
+  const isAdminOrManager = user?.role === "tenant_admin" || user?.role === "manager";
 
   const { data: plansByDay, isLoading } = useQuery<StaffingPlansByDay[]>({
     queryKey: ["/api/staffing-plan/by-day"],
@@ -66,26 +46,41 @@ export default function StaffingPlanPage() {
   const { data: locations } = useQuery<Location[]>({ queryKey: ["/api/locations"] });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => { await apiRequest("DELETE", `/api/staffing-plan/${id}`); },
+    mutationFn: async (id: string) => { 
+      await apiRequest("DELETE", `/api/staffing-plan/${id}`); 
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/staffing-plan/by-day"] });
       toast({ title: "Staffing requirement deleted" });
     },
-    onError: () => { toast({ title: "Error", description: "Failed to delete.", variant: "destructive" }); },
+    onError: (error: Error) => { 
+      toast({ title: "Error", description: error.message || "Failed to delete.", variant: "destructive" }); 
+    },
   });
 
-  const handleEdit = (plan: StaffingPlanWithDetails) => { setEditingPlan(plan); setIsDialogOpen(true); };
-  const handleCloseDialog = () => { setIsDialogOpen(false); setEditingPlan(null); };
-  const handleOpenDialog = () => { setEditingPlan(null); setIsDialogOpen(true); };
+  const handleEdit = (plan: StaffingPlanWithDetails) => { 
+    setEditingPlan(plan); 
+    setIsDialogOpen(true); 
+  };
+  
+  const handleCloseDialog = () => { 
+    setIsDialogOpen(false); 
+    setEditingPlan(null); 
+  };
+  
+  const handleOpenDialog = () => { 
+    setEditingPlan(null); 
+    setIsDialogOpen(true); 
+  };
 
   const totalStaff = plansByDay?.reduce((sum, day) => sum + day.totalRequired, 0) || 0;
 
-  if (!isAdmin) {
+  if (!isAdminOrManager) {
     return (
       <AdminLayout pageTitle="Staffing Plan">
         <div className="max-w-5xl mx-auto px-4 py-8">
           <Card className="p-6">
-            <p className="text-muted-foreground">Only administrators can manage staffing plans.</p>
+            <p className="text-muted-foreground">Only administrators and managers can manage staffing plans.</p>
           </Card>
         </div>
       </AdminLayout>
@@ -116,7 +111,7 @@ export default function StaffingPlanPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {plansByDay?.map((day) => (
-              <Card key={day.dayOfWeek} className="flex flex-col">
+              <Card key={day.dayOfWeek} className="flex flex-col" data-testid={`card-day-${day.dayOfWeek}`}>
                 <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
                   <CardTitle className="text-base">{DAY_LABELS[day.dayOfWeek]}</CardTitle>
                   <Badge variant="secondary">
@@ -150,7 +145,13 @@ export default function StaffingPlanPage() {
                             <Button size="icon" variant="ghost" onClick={() => handleEdit(plan)} data-testid={`button-edit-plan-${plan.id}`}>
                               <Pencil className="h-3 w-3" />
                             </Button>
-                            <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(plan.id)} data-testid={`button-delete-plan-${plan.id}`}>
+                            <Button 
+                              size="icon" 
+                              variant="ghost" 
+                              onClick={() => deleteMutation.mutate(plan.id)} 
+                              disabled={deleteMutation.isPending}
+                              data-testid={`button-delete-plan-${plan.id}`}
+                            >
                               <Trash2 className="h-3 w-3" />
                             </Button>
                           </div>
