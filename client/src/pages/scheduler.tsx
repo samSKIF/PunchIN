@@ -329,6 +329,14 @@ export default function SchedulerPage() {
     return hours ? !hours.isOpen : false;
   };
 
+  const isDateInPast = (date: Date): boolean => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const checkDate = new Date(date);
+    checkDate.setHours(0, 0, 0, 0);
+    return checkDate < today;
+  };
+
   const isEmployeeUnavailable = (userId: string, dayIndex: number): boolean => {
     if (!availabilityData?.employeeAvailability) return false;
     const availability = availabilityData.employeeAvailability[userId];
@@ -893,11 +901,12 @@ export default function SchedulerPage() {
                           {weekDays.map((day, i) => (
                             <th 
                               key={i} 
-                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) ? "bg-muted-foreground/20" : ""}`}
+                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) || isDateInPast(day) ? "bg-muted-foreground/20" : ""}`}
                             >
                               <div>{DAY_LABELS[i]}</div>
                               <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
                               {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                              {isDateInPast(day) && !isLocationClosed(i) && <div className="text-xs text-muted-foreground">Past</div>}
                             </th>
                           ))}
                         </tr>
@@ -913,17 +922,19 @@ export default function SchedulerPage() {
                           {weekDays.map((day, i) => {
                             const shifts = getSchedulesForCell(null, day);
                             const closed = isLocationClosed(i);
+                            const isPast = isDateInPast(day);
+                            const isBlocked = closed || isPast;
                             return (
                               <DroppableCell 
                                 key={i} 
                                 id={`open-${format(day, "yyyy-MM-dd")}`}
                                 date={day}
                                 userId={null}
-                                closed={closed}
+                                closed={isBlocked}
                                 isDragActive={!!activeDragData || !!activeShiftDragData}
                                 isAvailable={activeDragData ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) : true}
                                 isEligible={activeShiftDragData ? true : undefined}
-                                onClick={() => !closed && handleCellClick(day, null)}
+                                onClick={() => !isBlocked && handleCellClick(day, null)}
                                 hasShifts={shifts.length > 0}
                               >
                                 {shifts.map(shift => (
@@ -964,6 +975,8 @@ export default function SchedulerPage() {
                               {weekDays.map((day, i) => {
                                 const shifts = getSchedulesForCell(emp.id, day);
                                 const closed = isLocationClosed(i);
+                                const isPast = isDateInPast(day);
+                                const isBlocked = closed || isPast;
                                 const unavailable = empUnavailable(i);
                                 const dragIsAvailable = activeDragData 
                                   ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) 
@@ -978,11 +991,11 @@ export default function SchedulerPage() {
                                     id={`${emp.id}-${i}`}
                                     date={day}
                                     userId={emp.id}
-                                    closed={closed}
+                                    closed={isBlocked}
                                     isDragActive={!!activeDragData || !!activeShiftDragData}
                                     isAvailable={dragIsAvailable}
                                     isEligible={isEligibleForShiftDrop}
-                                    onClick={() => !unavailable && handleCellClick(day, emp.id)}
+                                    onClick={() => !isBlocked && !unavailable && handleCellClick(day, emp.id)}
                                     unavailable={unavailable}
                                     hasShifts={shifts.length > 0}
                                   >
@@ -1008,11 +1021,12 @@ export default function SchedulerPage() {
                           {weekDays.map((day, i) => (
                             <th 
                               key={i} 
-                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) ? "bg-muted-foreground/20" : ""}`}
+                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) || isDateInPast(day) ? "bg-muted-foreground/20" : ""}`}
                             >
                               <div>{DAY_LABELS[i]}</div>
                               <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
                               {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                              {isDateInPast(day) && !isLocationClosed(i) && <div className="text-xs text-muted-foreground">Past</div>}
                             </th>
                           ))}
                         </tr>
@@ -1032,11 +1046,13 @@ export default function SchedulerPage() {
                             {weekDays.map((day, i) => {
                               const shifts = getSchedulesForSkillCell(role.id, day);
                               const closed = isLocationClosed(i);
+                              const isPast = isDateInPast(day);
+                              const isBlocked = closed || isPast;
                               return (
                                 <td 
                                   key={i} 
-                                  className={`p-1 border-b align-top min-h-[80px] ${closed ? "bg-muted-foreground/10" : "cursor-pointer hover-elevate"}`}
-                                  onClick={() => !closed && handleCellClick(day, null, role.id)}
+                                  className={`p-1 border-b align-top min-h-[80px] ${isBlocked ? "bg-muted-foreground/10" : "cursor-pointer hover-elevate"}`}
+                                  onClick={() => !isBlocked && handleCellClick(day, null, role.id)}
                                   data-testid={`skill-cell-${role.id}-${i}`}
                                 >
                                   <div className="space-y-1 min-h-[60px]">
@@ -1059,7 +1075,7 @@ export default function SchedulerPage() {
                                         </div>
                                       );
                                     })}
-                                    {shifts.length === 0 && !closed && (
+                                    {shifts.length === 0 && !isBlocked && (
                                       <div className="text-xs text-muted-foreground italic p-1 text-center">
                                         Click to add
                                       </div>
@@ -1080,11 +1096,13 @@ export default function SchedulerPage() {
                           {weekDays.map((day, i) => {
                             const shifts = getSchedulesForSkillCell(null, day);
                             const closed = isLocationClosed(i);
+                            const isPast = isDateInPast(day);
+                            const isBlocked = closed || isPast;
                             return (
                               <td 
                                 key={i} 
-                                className={`p-1 border-b align-top min-h-[80px] ${closed ? "bg-muted-foreground/10" : "cursor-pointer hover-elevate"}`}
-                                onClick={() => !closed && handleCellClick(day, null, null)}
+                                className={`p-1 border-b align-top min-h-[80px] ${isBlocked ? "bg-muted-foreground/10" : "cursor-pointer hover-elevate"}`}
+                                onClick={() => !isBlocked && handleCellClick(day, null, null)}
                                 data-testid={`skill-cell-none-${i}`}
                               >
                                 <div className="space-y-1 min-h-[60px]">
@@ -1102,7 +1120,7 @@ export default function SchedulerPage() {
                                       </div>
                                     </div>
                                   ))}
-                                  {shifts.length === 0 && !closed && (
+                                  {shifts.length === 0 && !isBlocked && (
                                     <div className="text-xs text-muted-foreground italic p-1 text-center">
                                       Click to add
                                     </div>

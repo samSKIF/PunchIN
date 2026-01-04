@@ -1354,6 +1354,16 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Location not found" });
       }
 
+      // Prevent scheduling shifts in the past
+      const shiftDate = new Date(startTime);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const shiftDateOnly = new Date(shiftDate);
+      shiftDateOnly.setHours(0, 0, 0, 0);
+      if (shiftDateOnly < today) {
+        return res.status(400).json({ error: "Cannot schedule shifts in the past" });
+      }
+
       // Validate user if assigned
       if (userId) {
         const user = await storage.getUser(userId);
@@ -1414,6 +1424,18 @@ export async function registerRoutes(
 
       const { userId, startTime, endTime, skillRoleId, notes, timezoneOffset } = req.body;
       const updates: any = {};
+
+      // Prevent updating shift to a past date
+      if (startTime) {
+        const shiftDate = new Date(startTime);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const shiftDateOnly = new Date(shiftDate);
+        shiftDateOnly.setHours(0, 0, 0, 0);
+        if (shiftDateOnly < today) {
+          return res.status(400).json({ error: "Cannot schedule shifts in the past" });
+        }
+      }
 
       if (userId !== undefined) {
         if (userId) {
