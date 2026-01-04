@@ -52,3 +52,14 @@ export interface StaffingPlansByDay {
   plans: StaffingPlanWithDetails[];
   totalRequired: number;
 }
+
+/** Request to create multiple staffing plan entries at once */
+export interface BulkCreateStaffingPlanRequest {
+  entries: CreateStaffingPlanRequest[];
+}
+
+/** Response from bulk create operation */
+export interface BulkCreateStaffingPlanResponse {
+  created: StaffingPlanWithDetails[];
+  errors: { index: number; message: string }[];
+}

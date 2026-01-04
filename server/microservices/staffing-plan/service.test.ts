@@ -227,6 +227,78 @@ describe("StaffingPlanService", () => {
     });
   });
 
+  describe("bulkCreateStaffingPlans", () => {
+    it("should create multiple plans successfully", async () => {
+      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+      vi.mocked(storage.createPlan).mockResolvedValue({
+        ...mockPlan,
+        skillRole: undefined as never,
+        location: undefined as never,
+      });
+      vi.mocked(storage.getPlanById).mockResolvedValue(mockPlan);
+
+      const result = await service.bulkCreateStaffingPlans("tenant-1", [
+        { name: "Plan 1", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
+        { name: "Plan 2", dayOfWeek: "tuesday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
+      ]);
+
+      expect(result.created).toHaveLength(2);
+      expect(result.errors).toHaveLength(0);
+    });
+
+    it("should reject duplicate names within batch", async () => {
+      vi.mocked(storage.isNameUnique).mockResolvedValue(true);
+      vi.mocked(storage.createPlan).mockResolvedValue({
+        ...mockPlan,
+        skillRole: undefined as never,
+        location: undefined as never,
+      });
+      vi.mocked(storage.getPlanById).mockResolvedValue(mockPlan);
+
+      const result = await service.bulkCreateStaffingPlans("tenant-1", [
+        { name: "Same Name", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
+        { name: "Same Name", dayOfWeek: "tuesday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
+      ]);
+
+      expect(result.created).toHaveLength(1);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].message).toContain("Duplicate name");
+    });
+
+    it("should reject names that exist in database", async () => {
+      vi.mocked(storage.isNameUnique).mockResolvedValue(false);
+
+      const result = await service.bulkCreateStaffingPlans("tenant-1", [
+        { name: "Existing Name", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
+      ]);
+
+      expect(result.created).toHaveLength(0);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].message).toContain("already exists");
+    });
+
+    it("should handle partial failures", async () => {
+      vi.mocked(storage.isNameUnique)
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false);
+      vi.mocked(storage.createPlan).mockResolvedValue({
+        ...mockPlan,
+        skillRole: undefined as never,
+        location: undefined as never,
+      });
+      vi.mocked(storage.getPlanById).mockResolvedValue(mockPlan);
+
+      const result = await service.bulkCreateStaffingPlans("tenant-1", [
+        { name: "Valid Plan", dayOfWeek: "monday", skillRoleId: "skill-1", requiredCount: 2, startTime: "09:00", endTime: "17:00" },
+        { name: "Duplicate Plan", dayOfWeek: "tuesday", skillRoleId: "skill-1", requiredCount: 3, startTime: "09:00", endTime: "17:00" },
+      ]);
+
+      expect(result.created).toHaveLength(1);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].index).toBe(1);
+    });
+  });
+
   describe("getStaffingPlansByDay", () => {
     it("should return plans grouped by day", async () => {
       vi.mocked(storage.listPlans).mockResolvedValue([mockPlan]);

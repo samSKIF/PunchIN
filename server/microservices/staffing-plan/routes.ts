@@ -23,6 +23,29 @@ const createPlanSchema = z.object({
 
 const updatePlanSchema = createPlanSchema.partial();
 
+const bulkCreateSchema = z.object({
+  entries: z.array(createPlanSchema).min(1, "At least one entry is required").max(50, "Maximum 50 entries per request"),
+});
+
+/** POST /api/staffing-plan/bulk - Create multiple staffing plans at once */
+router.post("/bulk", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
+  try {
+    const tenantId = req.session.tenantId;
+    if (!tenantId) return res.status(403).json({ error: "Tenant context required" });
+
+    const parsed = bulkCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.errors[0].message });
+    }
+
+    const result = await service.bulkCreateStaffingPlans(tenantId, parsed.data.entries);
+    res.status(201).json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to create staffing plans";
+    res.status(400).json({ error: message });
+  }
+});
+
 /** POST /api/staffing-plan - Create a new staffing plan */
 router.post("/", requireAuth, requireRole("tenant_admin", "manager"), async (req, res) => {
   try {

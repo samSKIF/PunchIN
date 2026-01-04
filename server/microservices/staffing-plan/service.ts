@@ -5,6 +5,7 @@ import type {
   StaffingPlanFilters,
   StaffingPlanWithDetails,
   StaffingPlansByDay,
+  BulkCreateStaffingPlanResponse,
 } from "./types";
 import type { DayOfWeek } from "@shared/schema";
 
@@ -157,6 +158,62 @@ export async function getStaffingPlansByDay(
       totalRequired,
     };
   });
+}
+
+/**
+ * Creates multiple staffing plans in a single operation
+ * Uses the same validation as single create to ensure uniqueness
+ * @param tenantId - Tenant ID
+ * @param entries - Array of create requests
+ * @returns Created plans and any errors
+ */
+export async function bulkCreateStaffingPlans(
+  tenantId: string,
+  entries: CreateStaffingPlanRequest[]
+): Promise<BulkCreateStaffingPlanResponse> {
+  const created: StaffingPlanWithDetails[] = [];
+  const errors: { index: number; message: string }[] = [];
+  const usedNames = new Set<string>();
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    try {
+      // Check for duplicate names within the batch
+      if (usedNames.has(entry.name)) {
+        throw new Error(`Duplicate name "${entry.name}" in batch`);
+      }
+
+      // Check uniqueness against existing plans in DB
+      const isUnique = await storage.isNameUnique(tenantId, entry.name);
+      if (!isUnique) {
+        throw new Error(`Staffing plan "${entry.name}" already exists`);
+      }
+
+      validateTimeRange(entry.startTime, entry.endTime);
+      validateRequiredCount(entry.requiredCount);
+
+      const plan = await storage.createPlan({
+        tenantId,
+        name: entry.name,
+        locationId: entry.locationId ?? null,
+        dayOfWeek: entry.dayOfWeek,
+        skillRoleId: entry.skillRoleId,
+        requiredCount: entry.requiredCount,
+        startTime: entry.startTime,
+        endTime: entry.endTime,
+        priority: entry.priority ?? 1,
+        isActive: entry.isActive ?? true,
+      });
+
+      usedNames.add(entry.name);
+      const result = await storage.getPlanById(plan.id, tenantId);
+      if (result) created.push(result);
+    } catch (error) {
+      errors.push({ index: i, message: error instanceof Error ? error.message : "Unknown error" });
+    }
+  }
+
+  return { created, errors };
 }
 
 /**

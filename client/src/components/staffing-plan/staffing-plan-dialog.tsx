@@ -1,16 +1,14 @@
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useEffect, useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { StaffingPlan, SkillRole, Location, DayOfWeek } from "@shared/schema";
+import type { SkillRole, Location, DayOfWeek } from "@shared/schema";
 
 const DAYS: { value: DayOfWeek; label: string }[] = [
   { value: "monday", label: "Monday" }, { value: "tuesday", label: "Tuesday" },
@@ -19,175 +17,209 @@ const DAYS: { value: DayOfWeek; label: string }[] = [
   { value: "sunday", label: "Sunday" },
 ];
 
-const formSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  dayOfWeek: z.enum(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]),
-  skillRoleId: z.string().min(1, "Skill role is required"),
-  requiredCount: z.coerce.number().min(1, "At least 1 required"),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Use HH:MM format"),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Use HH:MM format"),
-  locationId: z.string().optional(),
-  priority: z.coerce.number().min(1).max(10).optional(),
-});
+interface ShiftSlot {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+}
 
-type FormData = z.infer<typeof formSchema>;
-
-/** Staffing plan with related skill role for editing */
-interface StaffingPlanWithDetails extends StaffingPlan {
-  skillRole: SkillRole;
-  location: Location | null;
+interface BulkCreateResponse {
+  created: unknown[];
+  errors: { index: number; message: string }[];
 }
 
 interface StaffingPlanDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  editingPlan: StaffingPlanWithDetails | null;
   skillRoles?: SkillRole[];
   locations?: Location[];
   onSuccess: () => void;
 }
 
-export function StaffingPlanDialog({ open, onOpenChange, editingPlan, skillRoles, locations, onSuccess }: StaffingPlanDialogProps) {
+export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, onSuccess }: StaffingPlanDialogProps) {
   const { toast } = useToast();
-  const isEditing = !!editingPlan;
+  const [timeMode, setTimeMode] = useState<"shift" | "custom">("shift");
+  const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek>("monday");
+  const [locationId, setLocationId] = useState<string>("__all__");
+  const [shiftSlotId, setShiftSlotId] = useState<string>("");
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("17:00");
+  const [skillCounts, setSkillCounts] = useState<Record<string, number>>({});
 
-  const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
-    defaultValues: { name: "", dayOfWeek: "monday", skillRoleId: "", requiredCount: 1, startTime: "09:00", endTime: "17:00", priority: 1 },
+  const { data: shiftsData } = useQuery<{ templates: ShiftSlot[] }>({
+    queryKey: ["/api/shift-templates"],
   });
+  const shiftSlots = shiftsData?.templates || [];
 
   useEffect(() => {
-    if (editingPlan) {
-      form.reset({
-        name: editingPlan.name, dayOfWeek: editingPlan.dayOfWeek,
-        skillRoleId: editingPlan.skillRoleId, requiredCount: editingPlan.requiredCount,
-        startTime: editingPlan.startTime, endTime: editingPlan.endTime,
-        locationId: editingPlan.locationId ?? undefined, priority: editingPlan.priority,
-      });
-    } else {
-      form.reset({ name: "", dayOfWeek: "monday", skillRoleId: "", requiredCount: 1, startTime: "09:00", endTime: "17:00", priority: 1 });
+    if (open) {
+      setSkillCounts({});
+      setDayOfWeek("monday");
+      setLocationId("__all__");
+      setShiftSlotId(shiftSlots[0]?.id || "");
+      setStartTime("09:00");
+      setEndTime("17:00");
+      setTimeMode(shiftSlots.length > 0 ? "shift" : "custom");
     }
-  }, [editingPlan, form]);
+  }, [open, shiftSlots]);
+
+  useEffect(() => {
+    if (shiftSlotId && shiftSlots.length > 0) {
+      const slot = shiftSlots.find(s => s.id === shiftSlotId);
+      if (slot) {
+        setStartTime(slot.startTime);
+        setEndTime(slot.endTime);
+      }
+    }
+  }, [shiftSlotId, shiftSlots]);
 
   const createMutation = useMutation({
-    mutationFn: async (data: FormData) => { 
-      const res = await apiRequest("POST", "/api/staffing-plan", data); 
-      return res.json(); 
+    mutationFn: async (entries: Array<{ name: string; dayOfWeek: DayOfWeek; skillRoleId: string; requiredCount: number; startTime: string; endTime: string; locationId?: string }>) => {
+      const res = await apiRequest("POST", "/api/staffing-plan/bulk", { entries });
+      return res.json() as Promise<BulkCreateResponse>;
     },
-    onSuccess: () => { 
-      queryClient.invalidateQueries({ queryKey: ["/api/staffing-plan/by-day"] }); 
-      toast({ title: "Staffing requirement created" }); 
-      onSuccess(); 
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/staffing-plan/by-day"] });
+      if (data.errors.length > 0) {
+        toast({ title: "Partial success", description: `Created ${data.created.length}, failed ${data.errors.length}`, variant: "destructive" });
+      } else {
+        toast({ title: "Staffing requirements created", description: `Added ${data.created.length} requirements for ${dayOfWeek}` });
+      }
+      onSuccess();
     },
-    onError: (err: Error) => { 
-      toast({ title: "Error", description: err.message, variant: "destructive" }); 
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: async (data: FormData) => { 
-      const res = await apiRequest("PATCH", `/api/staffing-plan/${editingPlan?.id}`, data); 
-      return res.json(); 
-    },
-    onSuccess: () => { 
-      queryClient.invalidateQueries({ queryKey: ["/api/staffing-plan/by-day"] }); 
-      toast({ title: "Staffing requirement updated" }); 
-      onSuccess(); 
-    },
-    onError: (err: Error) => { 
-      toast({ title: "Error", description: err.message, variant: "destructive" }); 
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
     },
   });
 
-  const onSubmit = (data: FormData) => { 
-    isEditing ? updateMutation.mutate(data) : createMutation.mutate(data); 
+  const handleSubmit = () => {
+    const entries = Object.entries(skillCounts)
+      .filter(([, count]) => count > 0)
+      .map(([skillRoleId, requiredCount]) => {
+        const skill = skillRoles?.find(r => r.id === skillRoleId);
+        const shiftName = timeMode === "shift" ? shiftSlots.find(s => s.id === shiftSlotId)?.name : "Custom";
+        return {
+          name: `${shiftName} - ${skill?.name || "Role"}`,
+          dayOfWeek,
+          skillRoleId,
+          requiredCount,
+          startTime,
+          endTime,
+          locationId: locationId === "__all__" ? undefined : locationId,
+        };
+      });
+
+    if (entries.length === 0) {
+      toast({ title: "No skills selected", description: "Please enter at least one skill count", variant: "destructive" });
+      return;
+    }
+    createMutation.mutate(entries);
   };
-  
-  const isPending = createMutation.isPending || updateMutation.isPending;
+
+  const updateSkillCount = (skillId: string, value: string) => {
+    const num = parseInt(value) || 0;
+    setSkillCounts(prev => ({ ...prev, [skillId]: num }));
+  };
+
+  const totalStaff = Object.values(skillCounts).reduce((sum, c) => sum + c, 0);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Staffing Requirement" : "Add Staffing Requirement"}</DialogTitle>
+          <DialogTitle>Add Staffing Requirements</DialogTitle>
+          <DialogDescription>Define how many staff you need for each skill role</DialogDescription>
         </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField control={form.control} name="name" render={({ field }) => (
-              <FormItem>
-                <FormLabel>Name</FormLabel>
-                <FormControl><Input placeholder="Morning Server Coverage" {...field} data-testid="input-plan-name" /></FormControl>
-                <FormMessage />
-              </FormItem>
-            )} />
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="dayOfWeek" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Day</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl><SelectTrigger data-testid="select-day"><SelectValue /></SelectTrigger></FormControl>
-                    <SelectContent>{DAYS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )} />
-              <FormField control={form.control} name="skillRoleId" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Skill Role</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl><SelectTrigger data-testid="select-skill"><SelectValue placeholder="Select role" /></SelectTrigger></FormControl>
-                    <SelectContent>{skillRoles?.map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )} />
+
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="day-select">Day</Label>
+              <Select value={dayOfWeek} onValueChange={(v) => setDayOfWeek(v as DayOfWeek)}>
+                <SelectTrigger id="day-select" data-testid="select-day"><SelectValue /></SelectTrigger>
+                <SelectContent>{DAYS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}</SelectContent>
+              </Select>
             </div>
-            <div className="grid grid-cols-3 gap-4">
-              <FormField control={form.control} name="startTime" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Start</FormLabel>
-                  <FormControl><Input type="time" {...field} data-testid="input-start-time" /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
-              <FormField control={form.control} name="endTime" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>End</FormLabel>
-                  <FormControl><Input type="time" {...field} data-testid="input-end-time" /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
-              <FormField control={form.control} name="requiredCount" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Count</FormLabel>
-                  <FormControl><Input type="number" min="1" {...field} data-testid="input-count" /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
+            <div className="space-y-2">
+              <Label htmlFor="location-select">Location</Label>
+              <Select value={locationId} onValueChange={setLocationId}>
+                <SelectTrigger id="location-select" data-testid="select-location"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All locations</SelectItem>
+                  {locations?.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
-            {locations && locations.length > 0 && (
-              <FormField control={form.control} name="locationId" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Location (optional)</FormLabel>
-                  <Select 
-                    value={field.value ?? "__all__"} 
-                    onValueChange={(val) => field.onChange(val === "__all__" ? undefined : val)}
-                  >
-                    <FormControl><SelectTrigger data-testid="select-location"><SelectValue placeholder="All locations" /></SelectTrigger></FormControl>
-                    <SelectContent>
-                      <SelectItem value="__all__">All locations</SelectItem>
-                      {locations.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )} />
-            )}
-            <Button type="submit" className="w-full" disabled={isPending} data-testid="button-save-plan">
-              {isPending ? "Saving..." : isEditing ? "Update" : "Create"}
-            </Button>
-          </form>
-        </Form>
+          </div>
+
+          <Tabs value={timeMode} onValueChange={(v) => setTimeMode(v as "shift" | "custom")}>
+            <TabsList className="w-full">
+              <TabsTrigger value="shift" className="flex-1" disabled={shiftSlots.length === 0} data-testid="tab-shift">Use Shift Slot</TabsTrigger>
+              <TabsTrigger value="custom" className="flex-1" data-testid="tab-custom">Custom Time</TabsTrigger>
+            </TabsList>
+            <TabsContent value="shift" className="mt-3">
+              {shiftSlots.length > 0 ? (
+                <Select value={shiftSlotId} onValueChange={setShiftSlotId}>
+                  <SelectTrigger data-testid="select-shift" aria-label="Select shift slot"><SelectValue placeholder="Select shift" /></SelectTrigger>
+                  <SelectContent>
+                    {shiftSlots.map(s => (
+                      <SelectItem key={s.id} value={s.id}>{s.name} ({s.startTime} - {s.endTime})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p className="text-sm text-muted-foreground">No shift slots configured. Create them in Shift Settings first.</p>
+              )}
+            </TabsContent>
+            <TabsContent value="custom" className="mt-3">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="start-time">Start Time</Label>
+                  <Input id="start-time" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} data-testid="input-start-time" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="end-time">End Time</Label>
+                  <Input id="end-time" type="time" value={endTime} onChange={e => setEndTime(e.target.value)} data-testid="input-end-time" />
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Staff Required by Skill</Label>
+              <span className="text-sm text-muted-foreground" data-testid="text-total-staff">Total: {totalStaff}</span>
+            </div>
+            <div className="border rounded-md divide-y max-h-[200px] overflow-y-auto">
+              {skillRoles?.map(skill => (
+                <div key={skill.id} className="flex items-center justify-between p-3 gap-4" data-testid={`skill-row-${skill.id}`}>
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: skill.color || "#6366f1" }} aria-hidden="true" />
+                    <span className="text-sm truncate">{skill.name}</span>
+                  </div>
+                  <Input
+                    type="number"
+                    min="0"
+                    className="w-20"
+                    placeholder="0"
+                    aria-label={`Count for ${skill.name}`}
+                    value={skillCounts[skill.id] || ""}
+                    onChange={e => updateSkillCount(skill.id, e.target.value)}
+                    data-testid={`input-count-${skill.id}`}
+                  />
+                </div>
+              ))}
+              {(!skillRoles || skillRoles.length === 0) && (
+                <p className="p-3 text-sm text-muted-foreground">No skill roles configured. Create them in Roles/Skills first.</p>
+              )}
+            </div>
+          </div>
+
+          <Button onClick={handleSubmit} className="w-full" disabled={createMutation.isPending || totalStaff === 0} data-testid="button-save-plan">
+            {createMutation.isPending ? "Creating..." : `Create Requirements (${totalStaff} staff)`}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );
