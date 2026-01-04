@@ -411,3 +411,55 @@ export interface UpdateProfileRequest {
   phone?: string;
   profilePictureUrl?: string;
 }
+
+// ==================== Internal Route Types ====================
+
+/** Database error with code property (for unique constraint violations) */
+export interface DatabaseError extends Error {
+  code?: string;
+}
+
+/** Type guard for database errors */
+export function isDatabaseError(error: unknown): error is DatabaseError {
+  return error instanceof Error && 'code' in error;
+}
+
+/** Tenant settings update payload */
+export interface TenantSettingsUpdateData {
+  availabilityEditPermission?: "admin_only" | "admin_manager" | "admin_manager_employee";
+  defaultWeeklyHoursLimit?: number;
+  currency?: string;
+}
+
+/** Employee update payload for storage layer */
+export interface EmployeeUpdateData {
+  fullName?: string;
+  username?: string;
+  email?: string | null;
+  phone?: string | null;
+  isActive?: boolean;
+  jobTitle?: string | null;
+  hourlyRate?: number | null;
+  maxWeeklyHours?: number;
+  overtimeAllowed?: boolean;
+  canEditOwnTimesheets?: boolean;
+  canManageSchedules?: boolean;
+  role?: "employee" | "manager" | "tenant_admin";
+  hiringDate?: Date | null;
+  profilePictureUrl?: string | null;
+  identityDocumentType?: "PASSPORT" | "NATIONAL_ID" | "OTHER" | null;
+  identityDocumentNumber?: string | null;
+  identityDocumentUrl?: string | null;
+  managerViewScope?: "OWN_TEAM" | "ALL_EMPLOYEES" | null;
+  passwordHash?: string;
+  pinHash?: string;
+}
+
+/** Location update payload for storage layer */
+export interface LocationUpdateData {
+  name?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  radius?: number;
+}

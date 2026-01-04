@@ -10,6 +10,10 @@ import {
   requireAuth, requireRole, requireTenant, requireRoleWithTenant, verifyTenantAccess, getSafeUser 
 } from "./auth";
 import { adminLoginSchema, employeeLoginSchema, employeePasswordLoginSchema, superAdminLoginSchema } from "@shared/schema";
+import { 
+  isDatabaseError, OperatingHoursEntry, AvailabilityEntry, 
+  TenantSettingsUpdateData, CreateEmployeeResponse, EmployeeUpdateData, LocationUpdateData 
+} from "@shared/api-types";
 import { z } from "zod";
 import { errorHandler } from "./middleware/errorHandler";
 
@@ -920,8 +924,8 @@ export async function registerRoutes(
         color: color || "#6366f1",
       });
       res.status(201).json(template);
-    } catch (error: any) {
-      if (error?.code === "23505") {
+    } catch (error) {
+      if (isDatabaseError(error) && error.code === "23505") {
         return res.status(400).json({ error: "A shift template with this name already exists" });
       }
       res.status(500).json({ error: "Failed to create shift template" });
@@ -944,8 +948,8 @@ export async function registerRoutes(
         color: color || existing.color,
       });
       res.json(template);
-    } catch (error: any) {
-      if (error?.code === "23505") {
+    } catch (error) {
+      if (isDatabaseError(error) && error.code === "23505") {
         return res.status(400).json({ error: "A shift template with this name already exists" });
       }
       res.status(500).json({ error: "Failed to update shift template" });
@@ -1068,7 +1072,7 @@ export async function registerRoutes(
       }
       
       // Validate and format hours data
-      const formattedHours = hours.map((h: any) => ({
+      const formattedHours = hours.map((h: OperatingHoursEntry) => ({
         locationId: req.params.id,
         dayOfWeek: h.dayOfWeek,
         isOpen: h.isOpen ?? true,
@@ -1133,7 +1137,7 @@ export async function registerRoutes(
       }
       
       // Validate and format availability data
-      const formattedAvailability = availability.map((a: any) => ({
+      const formattedAvailability = availability.map((a: AvailabilityEntry) => ({
         userId: req.params.id,
         dayOfWeek: a.dayOfWeek,
         isAvailable: a.isAvailable ?? true,
@@ -1181,7 +1185,7 @@ export async function registerRoutes(
       }
       
       // Validate and format availability data
-      const formattedAvailability = availability.map((a: any) => ({
+      const formattedAvailability = availability.map((a: AvailabilityEntry) => ({
         userId: req.session.userId!,
         dayOfWeek: a.dayOfWeek,
         isAvailable: a.isAvailable ?? true,
@@ -1207,7 +1211,7 @@ export async function registerRoutes(
       
       const { availabilityEditPermission, defaultWeeklyHoursLimit, currency } = req.body;
       
-      const updateData: any = {};
+      const updateData: TenantSettingsUpdateData = {};
       if (availabilityEditPermission && ["admin_only", "admin_manager", "admin_manager_employee"].includes(availabilityEditPermission)) {
         updateData.availabilityEditPermission = availabilityEditPermission;
       }
@@ -1367,11 +1371,11 @@ export async function registerRoutes(
       await storage.setEmployeeAvailability(employee.id, defaultAvailability);
 
       // Return appropriate credentials based on role
-      const response: any = { employee: getSafeUser(employee) };
+      const response: CreateEmployeeResponse = { employee: getSafeUser(employee) };
       if (role === "manager") {
         response.defaultPassword = DEFAULT_MANAGER_PASSWORD;
         response.message = "Manager created with default password. They should change it after first login.";
-      } else {
+      } else if (pin) {
         response.generatedPin = pin;
       }
       
@@ -1400,7 +1404,7 @@ export async function registerRoutes(
         managerViewScope, skillRoleIds
       } = req.body;
 
-      const updates: any = {};
+      const updates: EmployeeUpdateData = {};
       
       // Determine new role for email validation
       let newRole = existing.role;
@@ -1475,7 +1479,7 @@ export async function registerRoutes(
         await storage.setUserSkillRoles(req.params.id, skillRoleIds);
       }
       
-      const response: any = { employee: getSafeUser(employee!) };
+      const response: CreateEmployeeResponse = { employee: getSafeUser(employee!) };
       if (newPin) {
         response.generatedPin = newPin;
       }
@@ -1736,7 +1740,7 @@ export async function registerRoutes(
       }
 
       const { name, address, latitude, longitude, radius } = req.body;
-      const updates: any = {};
+      const updates: LocationUpdateData = {};
       if (name !== undefined) updates.name = name;
       if (address !== undefined) updates.address = address;
       if (latitude !== undefined) updates.latitude = parseFloat(latitude);
