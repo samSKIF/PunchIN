@@ -1,4 +1,4 @@
-export type ReportType = "scheduled-hours" | "clock-ins" | "on-time" | "labor-skill";
+export type ReportType = "scheduled-hours" | "clock-ins" | "on-time" | "labor-skill" | "skills-spread";
 export type DatePreset = "this-week" | "last-week" | "this-month" | "last-month" | "custom";
 
 export interface DateRange {
@@ -54,4 +54,5 @@ export const reportTitles: Record<ReportType, string> = {
   "clock-ins": "Scheduled vs Actual Clock-Ins",
   "on-time": "On-Time Arrival",
   "labor-skill": "Labor By Skill",
+  "skills-spread": "Skills Distribution",
 };

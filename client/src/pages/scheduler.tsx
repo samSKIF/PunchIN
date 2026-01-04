@@ -11,7 +11,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { DndContext, closestCenter } from "@dnd-kit/core";
 import { ShiftModal } from "@/components/scheduler/shift-modal";
 import { SchedulerHeader } from "@/components/scheduler/scheduler-header";
-import { EmployeeSidebar } from "@/components/scheduler/employee-sidebar";
 import { EmployeeScheduleGrid } from "@/components/scheduler/employee-schedule-grid";
 import { SkillScheduleGrid } from "@/components/scheduler/skill-schedule-grid";
 import { SchedulerDragOverlay } from "@/components/scheduler/scheduler-drag-overlay";
@@ -23,7 +22,7 @@ import {
   type DragData, type DropData, type ViewMode
 } from "@/components/scheduler/types";
 import {
-  groupEmployeesBySkillRole, shiftFormSchema, getEmployeeScheduledHours,
+  shiftFormSchema, getEmployeeScheduledHours,
   filterSkillRolesForEmployee, getAvailableEmployeesForModal, type ShiftFormData
 } from "@/components/scheduler/scheduler-utils";
 
@@ -84,11 +83,6 @@ export default function SchedulerPage() {
     setEditingShift: () => setEditingShift(null),
     setSelectedCell: () => setSelectedCell(null),
   });
-
-  const employeesBySkillRole = useMemo(() => 
-    groupEmployeesBySkillRole(employeesWithSkills, skillRoles),
-    [employeesWithSkills, skillRoles]
-  );
 
   const openShiftModal = (date: Date, userId: string | null, skillRoleId?: string | null, startTime = "09:00", endTime = "17:00") => {
     setSelectedCell({ date, userId, skillRoleId });
@@ -173,11 +167,6 @@ export default function SchedulerPage() {
           />
 
           <div className="flex gap-4">
-            <EmployeeSidebar
-              skillRoles={skillRoles}
-              employeesBySkillRole={employeesBySkillRole}
-            />
-
             <Card className="flex-1 overflow-hidden">
               <ScrollArea className="h-[calc(100vh-200px)]">
                 <div className="min-w-[900px]">

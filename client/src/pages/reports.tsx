@@ -17,6 +17,7 @@ import {
   ScheduledVsActualClockInsChart,
   OnTimeArrivalReport,
   LaborBySkillReport,
+  SkillsSpreadReport,
 } from "@/components/reports";
 
 export default function ReportsPage() {
@@ -68,6 +69,10 @@ export default function ReportsPage() {
   }, [reportData]);
 
   const renderContent = () => {
+    if (reportType === "skills-spread") {
+      return <SkillsSpreadReport />;
+    }
+
     if (isLoading) {
       return (
         <div className="flex items-center justify-center h-64" data-testid="reports-loading">
@@ -97,11 +102,13 @@ export default function ReportsPage() {
       <div className="p-6" data-testid="reports-page">
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h1 className="text-2xl font-bold" data-testid="report-title">{activeReportLabel}</h1>
-          <DateRangePicker 
-            value={dateRange}
-            onChange={handleDateRangeChange}
-            preset={datePreset}
-          />
+          {reportType !== "skills-spread" && (
+            <DateRangePicker 
+              value={dateRange}
+              onChange={handleDateRangeChange}
+              preset={datePreset}
+            />
+          )}
         </div>
 
         {renderContent()}
