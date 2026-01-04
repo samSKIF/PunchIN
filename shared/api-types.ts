@@ -416,8 +416,12 @@ export interface SkillCoverageMetric {
   employeeCount: number;
   /** Coverage ratio: employeeCount / totalEmployees */
   coverageRatio: number;
-  /** Risk level based on coverage */
-  riskLevel: "critical" | "low" | "adequate" | "high";
+  /** Risk level based on coverage thresholds */
+  riskLevel: "critical" | "at_risk" | "adequate" | "well_covered";
+  /** CSS color for the risk level */
+  riskColor: string;
+  /** Configured target value for this skill */
+  targetCount: number;
 }
 
 /** Employee skill gap */

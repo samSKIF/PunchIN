@@ -43,6 +43,11 @@
   --chart-3: 197 37% 35%;
   --chart-4: 43 74% 49%;
   --chart-5: 27 87% 47%;
+  /* Risk level colors for skill coverage */
+  --risk-critical: 0 84% 48%;
+  --risk-at-risk: 25 95% 53%;
+  --risk-adequate: 142 71% 45%;
+  --risk-well-covered: 217 91% 45%;
   --font-sans: Inter, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: JetBrains Mono, monospace;
@@ -127,6 +132,11 @@
   --chart-3: 197 37% 70%;
   --chart-4: 43 74% 70%;
   --chart-5: 27 87% 68%;
+  /* Risk level colors for skill coverage */
+  --risk-critical: 0 84% 55%;
+  --risk-at-risk: 25 95% 60%;
+  --risk-adequate: 142 71% 52%;
+  --risk-well-covered: 217 91% 55%;
   --shadow-2xs: 0px 2px 0px 0px hsl(217 91% 55% / 0.00);
   --shadow-xs: 0px 2px 0px 0px hsl(217 91% 55% / 0.00);
   --shadow-sm: 0px 2px 0px 0px hsl(217 91% 55% / 0.00), 0px 1px 2px -1px hsl(217 91% 55% / 0.00);

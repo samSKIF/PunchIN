@@ -81,6 +81,12 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        risk: {
+          critical: "hsl(var(--risk-critical) / <alpha-value>)",
+          "at-risk": "hsl(var(--risk-at-risk) / <alpha-value>)",
+          adequate: "hsl(var(--risk-adequate) / <alpha-value>)",
+          "well-covered": "hsl(var(--risk-well-covered) / <alpha-value>)",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)"],

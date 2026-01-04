@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { SkillRole } from "@shared/schema";
@@ -17,7 +18,14 @@ const skillRoleSchema = z.object({
   name: z.string().min(1, "Role name is required"),
   description: z.string().optional(),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Invalid color format").optional(),
-});
+  coverageTargetMode: z.enum(["percentage", "absolute"]),
+  coverageTargetValue: z.number().min(1),
+}).refine((data) => {
+  if (data.coverageTargetMode === "percentage") {
+    return data.coverageTargetValue >= 1 && data.coverageTargetValue <= 100;
+  }
+  return data.coverageTargetValue >= 1;
+}, { message: "Percentage must be 1-100, absolute must be at least 1", path: ["coverageTargetValue"] });
 
 type SkillRoleForm = z.infer<typeof skillRoleSchema>;
 
@@ -50,8 +58,12 @@ export function SkillRoleFormDialog({ isOpen, onOpenChange, editingRole, onClose
       name: "",
       description: "",
       color: "#6366f1",
+      coverageTargetMode: "percentage",
+      coverageTargetValue: 20,
     },
   });
+
+  const targetMode = form.watch("coverageTargetMode");
 
   useEffect(() => {
     if (editingRole) {
@@ -59,12 +71,16 @@ export function SkillRoleFormDialog({ isOpen, onOpenChange, editingRole, onClose
         name: editingRole.name,
         description: editingRole.description || "",
         color: editingRole.color || "#6366f1",
+        coverageTargetMode: (editingRole.coverageTargetMode as "percentage" | "absolute") || "percentage",
+        coverageTargetValue: editingRole.coverageTargetValue ?? 20,
       });
     } else {
       form.reset({
         name: "",
         description: "",
         color: "#6366f1",
+        coverageTargetMode: "percentage",
+        coverageTargetValue: 20,
       });
     }
   }, [editingRole, form]);
@@ -216,6 +232,56 @@ export function SkillRoleFormDialog({ isOpen, onOpenChange, editingRole, onClose
                 </FormItem>
               )}
             />
+            <div className="space-y-2">
+              <FormLabel>Coverage Target</FormLabel>
+              <div className="flex items-center gap-2">
+                <FormField
+                  control={form.control}
+                  name="coverageTargetMode"
+                  render={({ field }) => (
+                    <FormItem className="flex-1">
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-coverage-mode">
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="percentage">Percentage of staff</SelectItem>
+                          <SelectItem value="absolute">Fixed number</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="coverageTargetValue"
+                  render={({ field }) => (
+                    <FormItem className="w-24">
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={targetMode === "percentage" ? 100 : undefined}
+                          {...field}
+                          onChange={(e) => field.onChange(Number(e.target.value))}
+                          data-testid="input-coverage-value"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <span className="text-muted-foreground text-sm">
+                  {targetMode === "percentage" ? "%" : "employees"}
+                </span>
+              </div>
+              <FormDescription>
+                Set when coverage is considered adequate
+              </FormDescription>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel

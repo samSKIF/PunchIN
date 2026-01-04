@@ -14,6 +14,8 @@ interface SkillRoleData {
   id: string;
   name: string;
   color: string | null;
+  coverageTargetMode: string | null;
+  coverageTargetValue: number | null;
 }
 
 /**
@@ -35,8 +37,25 @@ export function findTrainingCandidates(
     .map(e => e.user.fullName);
 }
 
+/** Risk level colors matching CSS variables */
+const RISK_COLORS = {
+  critical: "hsl(0 84% 48%)",
+  at_risk: "hsl(25 95% 53%)",
+  adequate: "hsl(142 71% 45%)",
+  well_covered: "hsl(217 91% 45%)",
+};
+
 /**
- * Calculates skill coverage metrics for each skill role
+ * Calculates the required employee count based on coverage target settings
+ */
+function getTargetCount(skill: SkillRoleData, totalEmployees: number): number {
+  const mode = skill.coverageTargetMode || "percentage";
+  const value = skill.coverageTargetValue ?? 20;
+  return mode === "percentage" ? Math.ceil(totalEmployees * value / 100) : value;
+}
+
+/**
+ * Calculates skill coverage metrics for each skill role using configurable thresholds
  */
 export function calculateSkillCoverage(
   skillRoles: SkillRoleData[],
@@ -46,11 +65,16 @@ export function calculateSkillCoverage(
   return skillRoles.map(skill => {
     const count = employeesWithSkills.filter(e => e.skillRoleIds.includes(skill.id)).length;
     const ratio = totalEmployees > 0 ? count / totalEmployees : 0;
+    const targetCount = getTargetCount(skill, totalEmployees);
     
     let riskLevel: SkillCoverageMetric["riskLevel"] = "adequate";
-    if (count === 0) riskLevel = "critical";
-    else if (count <= 2) riskLevel = "low";
-    else if (ratio > 0.5) riskLevel = "high";
+    if (count === 0 || count < targetCount * 0.5) {
+      riskLevel = "critical";
+    } else if (count < targetCount) {
+      riskLevel = "at_risk";
+    } else if (count >= targetCount * 1.2) {
+      riskLevel = "well_covered";
+    }
     
     return {
       skillId: skill.id,
@@ -59,6 +83,8 @@ export function calculateSkillCoverage(
       employeeCount: count,
       coverageRatio: ratio,
       riskLevel,
+      riskColor: RISK_COLORS[riskLevel],
+      targetCount,
     };
   });
 }
@@ -72,7 +98,7 @@ export function generateTrainingRecommendations(
   maxRecommendations: number = 5
 ): TrainingRecommendation[] {
   return skillCoverage
-    .filter(s => s.riskLevel === "critical" || s.riskLevel === "low")
+    .filter(s => s.riskLevel === "critical" || s.riskLevel === "at_risk")
     .sort((a, b) => a.employeeCount - b.employeeCount)
     .slice(0, maxRecommendations)
     .map(skill => ({
@@ -82,8 +108,8 @@ export function generateTrainingRecommendations(
       priority: skill.riskLevel === "critical" ? "high" as const : "medium" as const,
       reason: skill.employeeCount === 0 
         ? "No employees trained - critical gap" 
-        : skill.employeeCount === 1
-        ? "Single point of failure - needs backup"
+        : skill.employeeCount < skill.targetCount
+        ? `Need ${skill.targetCount - skill.employeeCount} more to meet target of ${skill.targetCount}`
         : `Only ${skill.employeeCount} employees trained - needs redundancy`,
       currentCount: skill.employeeCount,
       suggestedTrainees: findTrainingCandidates(skill.skillId, employeesWithSkills, 3),
