@@ -31,6 +31,7 @@ export interface ShiftTemplateWithRequirements extends ShiftTemplate {
     createdAt: Date;
     skillRole?: SkillRole;
   }>;
+  location?: Location | null;
 }
 
 export const presetColors = [

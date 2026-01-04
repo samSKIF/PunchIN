@@ -43,6 +43,7 @@ export function ShiftRulesList({
         <TableHeader>
           <TableRow>
             <TableHead>Shift Name</TableHead>
+            <TableHead>Site</TableHead>
             <TableHead>Time</TableHead>
             <TableHead>Days</TableHead>
             <TableHead className="w-[100px]">Actions</TableHead>

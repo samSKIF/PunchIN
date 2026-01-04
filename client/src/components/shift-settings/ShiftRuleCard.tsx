@@ -1,4 +1,4 @@
-import { Clock, Pencil, Trash2 } from "lucide-react";
+import { Clock, MapPin, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -35,6 +35,12 @@ export function ShiftRuleCard({ template, onEdit, onDelete }: ShiftRuleCardProps
         </div>
       </TableCell>
       <TableCell>
+        <div className="flex items-center gap-2">
+          <MapPin className="h-3 w-3 text-muted-foreground" />
+          <span className="text-sm">{template.location?.name || "All sites"}</span>
+        </div>
+      </TableCell>
+      <TableCell>
         <span className="text-sm">{formatTime12h(template.startTime)} - {formatTime12h(template.endTime)}</span>
       </TableCell>
       <TableCell>
@@ -42,10 +48,10 @@ export function ShiftRuleCard({ template, onEdit, onDelete }: ShiftRuleCardProps
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" onClick={() => onEdit(template)} data-testid={`button-edit-shift-template-${template.id}`}>
+          <Button variant="ghost" size="icon" onClick={() => onEdit(template)} aria-label={`Edit ${template.name}`} data-testid={`button-edit-shift-template-${template.id}`}>
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={() => onDelete(template.id)} data-testid={`button-delete-shift-template-${template.id}`}>
+          <Button variant="ghost" size="icon" onClick={() => onDelete(template.id)} aria-label={`Delete ${template.name}`} data-testid={`button-delete-shift-template-${template.id}`}>
             <Trash2 className="h-4 w-4 text-destructive" />
           </Button>
         </div>

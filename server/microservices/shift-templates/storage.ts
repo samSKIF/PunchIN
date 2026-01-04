@@ -36,7 +36,7 @@ export async function getTemplateById(
 ): Promise<ShiftTemplateWithRequirements | null> {
   const template = await db.query.shiftTemplates.findFirst({
     where: and(eq(shiftTemplates.id, templateId), eq(shiftTemplates.tenantId, tenantId)),
-    with: { requirements: { with: { skillRole: true } } },
+    with: { requirements: { with: { skillRole: true } }, location: true },
   });
   return template as ShiftTemplateWithRequirements | null;
 }
@@ -62,7 +62,7 @@ export async function listTemplates(
   
   const templates = await db.query.shiftTemplates.findMany({
     where: and(...conditions),
-    with: { requirements: { with: { skillRole: true } } },
+    with: { requirements: { with: { skillRole: true } }, location: true },
     orderBy: (t, { asc }) => [asc(t.name)],
   });
   
