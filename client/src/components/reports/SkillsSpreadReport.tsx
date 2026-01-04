@@ -7,24 +7,19 @@ import { LoadingSpinner } from "@/components/loading-spinner";
 import { Users, ChevronDown, AlertCircle } from "lucide-react";
 import type { SkillRole, User } from "@shared/schema";
 
-interface EmployeeWithSkills extends User {
-  skillRoles?: SkillRole[];
-}
-
-interface SkillsSpreadData {
-  skillRoles: SkillRole[];
-  employees: EmployeeWithSkills[];
+interface EmployeeWithSkillIds extends User {
+  skillRoleIds?: string[];
 }
 
 function groupEmployeesBySkill(
-  employees: EmployeeWithSkills[],
+  employees: EmployeeWithSkillIds[],
   skillRoles: SkillRole[]
-): Map<string, EmployeeWithSkills[]> {
-  const map = new Map<string, EmployeeWithSkills[]>();
+): Map<string, EmployeeWithSkillIds[]> {
+  const map = new Map<string, EmployeeWithSkillIds[]>();
   
   skillRoles.forEach(role => {
     const empsWithSkill = employees.filter(emp => 
-      emp.skillRoles?.some(sr => sr.id === role.id)
+      emp.skillRoleIds?.includes(role.id)
     );
     if (empsWithSkill.length > 0) {
       map.set(role.id, empsWithSkill);
@@ -32,7 +27,7 @@ function groupEmployeesBySkill(
   });
 
   const unassigned = employees.filter(emp => 
-    !emp.skillRoles || emp.skillRoles.length === 0
+    !emp.skillRoleIds || emp.skillRoleIds.length === 0
   );
   if (unassigned.length > 0) {
     map.set("unassigned", unassigned);
@@ -46,7 +41,7 @@ export function SkillsSpreadReport() {
     queryKey: ["/api/skill-roles"],
   });
 
-  const { data: employees, isLoading: employeesLoading } = useQuery<EmployeeWithSkills[]>({
+  const { data: employees, isLoading: employeesLoading } = useQuery<EmployeeWithSkillIds[]>({
     queryKey: ["/api/scheduler/employees-with-skills"],
   });
 
