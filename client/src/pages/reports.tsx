@@ -1,71 +1,23 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useRoute, useLocation } from "wouter";
+import { useRoute } from "wouter";
 import { format, startOfWeek, endOfWeek } from "date-fns";
-import { 
-  Clock, 
-  Users, 
-  CheckCircle, 
-  Tag,
-  TrendingUp,
-  TrendingDown
-} from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { DateRangePicker } from "@/components/date-range-picker";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
-
-type ReportType = "scheduled-hours" | "clock-ins" | "on-time" | "labor-skill";
-type DatePreset = "this-week" | "last-week" | "this-month" | "last-month" | "custom";
-
-interface DateRange {
-  start: Date;
-  end: Date;
-}
-
-interface ReportData {
-  scheduledHoursByDay: Record<string, number>;
-  actualHoursByDay: Record<string, number>;
-  scheduledClockInsByDay: Record<string, number>;
-  actualClockInsByDay: Record<string, number>;
-  onTimeStats: {
-    total: number;
-    onTime: number;
-    early: number;
-    late: number;
-    onTimePercentage: number;
-  };
-  onTimeArrivals: Array<{
-    userId: string;
-    fullName: string;
-    scheduledStart: string;
-    actualStart: string;
-    difference: number;
-  }>;
-  laborBySkill: Array<{
-    skillName: string;
-    color: string;
-    scheduledHours: number;
-    actualHours: number;
-  }>;
-  summary: {
-    totalScheduledHours: number;
-    totalActualHours: number;
-    totalScheduledShifts: number;
-    totalActualClockIns: number;
-    totalEmployees: number;
-  };
-}
-
-const reportTitles: Record<ReportType, string> = {
-  "scheduled-hours": "Scheduled vs Actual Hours",
-  "clock-ins": "Scheduled vs Actual Clock-Ins",
-  "on-time": "On-Time Arrival",
-  "labor-skill": "Labor By Skill",
-};
+import {
+  ReportType,
+  DatePreset,
+  DateRange,
+  ReportData,
+  ChartDataPoint,
+  reportTitles,
+  ScheduledVsActualHoursChart,
+  ScheduledVsActualClockInsChart,
+  OnTimeArrivalReport,
+  LaborBySkillReport,
+} from "@/components/reports";
 
 export default function ReportsPage() {
   const [, params] = useRoute("/admin/reports/:reportType");
@@ -95,7 +47,7 @@ export default function ReportsPage() {
     },
   });
 
-  const chartData = useMemo(() => {
+  const chartData = useMemo<ChartDataPoint[]>(() => {
     if (!reportData) return [];
     
     const allDays = new Set([
@@ -115,304 +67,6 @@ export default function ReportsPage() {
     }));
   }, [reportData]);
 
-  const renderScheduledVsActualHours = () => (
-    <Card data-testid="card-hours-detail">
-      <CardHeader>
-        <CardTitle>Scheduled vs Actual Hours</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {chartData.length === 0 ? (
-          <div className="h-[400px] flex items-center justify-center text-muted-foreground" data-testid="hours-detail-empty">
-            No data for selected period
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={400}>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-              <XAxis dataKey="dayLabel" className="text-xs" />
-              <YAxis className="text-xs" label={{ value: 'Hours', angle: -90, position: 'insideLeft' }} />
-              <Tooltip 
-                contentStyle={{ 
-                  backgroundColor: "hsl(var(--card))", 
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "var(--radius)",
-                }} 
-              />
-              <Legend />
-              <Bar dataKey="scheduledHours" name="Scheduled Hours" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="actualHours" name="Actual Hours" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-        <div className="mt-4 grid grid-cols-2 gap-4">
-          <div className="text-center p-4 bg-muted/50 rounded-md" data-testid="stat-hours-scheduled">
-            <div className="text-2xl font-bold" data-testid="value-hours-scheduled">{Math.round(reportData?.summary?.totalScheduledHours || 0)}h</div>
-            <div className="text-sm text-muted-foreground">Total Scheduled</div>
-          </div>
-          <div className="text-center p-4 bg-muted/50 rounded-md" data-testid="stat-hours-actual">
-            <div className="text-2xl font-bold" data-testid="value-hours-actual">{Math.round(reportData?.summary?.totalActualHours || 0)}h</div>
-            <div className="text-sm text-muted-foreground">Total Actual</div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-
-  const renderScheduledVsActualClockIns = () => (
-    <Card data-testid="card-scheduled-vs-clockins">
-      <CardHeader>
-        <CardTitle>Scheduled vs Actual Clock-Ins</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {chartData.length === 0 ? (
-          <div className="h-[400px] flex items-center justify-center text-muted-foreground" data-testid="empty-clockins-chart">
-            No data for selected period
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={400}>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-              <XAxis dataKey="dayLabel" className="text-xs" />
-              <YAxis className="text-xs" label={{ value: 'Clock-Ins', angle: -90, position: 'insideLeft' }} />
-              <Tooltip 
-                contentStyle={{ 
-                  backgroundColor: "hsl(var(--card))", 
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "var(--radius)",
-                }} 
-              />
-              <Legend />
-              <Bar dataKey="scheduledClockIns" name="Scheduled Shifts" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="actualClockIns" name="Actual Clock-Ins" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-        <div className="mt-4 grid grid-cols-2 gap-4">
-          <div className="text-center p-4 bg-muted/50 rounded-md" data-testid="stat-clockins-scheduled">
-            <div className="text-2xl font-bold" data-testid="value-clockins-scheduled">{reportData?.summary?.totalScheduledShifts || 0}</div>
-            <div className="text-sm text-muted-foreground">Total Scheduled Shifts</div>
-          </div>
-          <div className="text-center p-4 bg-muted/50 rounded-md" data-testid="stat-clockins-actual">
-            <div className="text-2xl font-bold" data-testid="value-clockins-actual">{reportData?.summary?.totalActualClockIns || 0}</div>
-            <div className="text-sm text-muted-foreground">Total Actual Clock-Ins</div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-
-  const renderOnTimeArrival = () => {
-    const onTimeStats = reportData?.onTimeStats;
-    const pieData = [
-      { name: "On Time", value: onTimeStats?.onTime || 0, color: "hsl(var(--chart-2))" },
-      { name: "Early", value: onTimeStats?.early || 0, color: "hsl(var(--primary))" },
-      { name: "Late", value: onTimeStats?.late || 0, color: "hsl(var(--destructive))" },
-    ].filter(d => d.value > 0);
-    const arrivals = reportData?.onTimeArrivals || [];
-
-    return (
-      <div className="space-y-6" data-testid="on-time-arrival-report">
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card data-testid="card-on-time-rate-detail">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">On-Time Rate</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold" data-testid="value-on-time-percentage">{onTimeStats?.onTimePercentage || 0}%</div>
-            </CardContent>
-          </Card>
-          <Card data-testid="card-on-time-count">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">On Time</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600" data-testid="value-on-time-count">{onTimeStats?.onTime || 0}</div>
-              <p className="text-xs text-muted-foreground">Within 5 min of scheduled</p>
-            </CardContent>
-          </Card>
-          <Card data-testid="card-early-count">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Early</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-blue-600" data-testid="value-early-count">{onTimeStats?.early || 0}</div>
-              <p className="text-xs text-muted-foreground">More than 5 min early</p>
-            </CardContent>
-          </Card>
-          <Card data-testid="card-late-count">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Late</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-destructive" data-testid="value-late-count">{onTimeStats?.late || 0}</div>
-              <p className="text-xs text-muted-foreground">More than 5 min late</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card data-testid="card-arrival-distribution">
-            <CardHeader>
-              <CardTitle>Arrival Distribution</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {pieData.length === 0 ? (
-                <div className="h-[250px] flex items-center justify-center text-muted-foreground" data-testid="arrival-distribution-empty">
-                  No arrival data
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={250}>
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={100}
-                      paddingAngle={2}
-                      dataKey="value"
-                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    >
-                      {pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card data-testid="card-recent-arrivals">
-            <CardHeader>
-              <CardTitle>Recent Arrivals</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2 max-h-[300px] overflow-y-auto">
-                {arrivals.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground" data-testid="empty-arrivals">
-                    No arrival data
-                  </div>
-                ) : (
-                  arrivals.slice(0, 10).map((arrival, idx) => (
-                    <div key={idx} className="flex items-center justify-between py-2 border-b last:border-0" data-testid={`arrival-row-${idx}`}>
-                      <div>
-                        <div className="font-medium" data-testid={`arrival-name-${idx}`}>{arrival.fullName}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {format(new Date(arrival.scheduledStart), "MMM d, h:mm a")}
-                        </div>
-                      </div>
-                      <Badge 
-                        variant={
-                          arrival.difference <= 5 && arrival.difference >= -5 ? "default" : 
-                          arrival.difference < -5 ? "secondary" : 
-                          "destructive"
-                        }
-                        data-testid={`arrival-badge-${idx}`}
-                      >
-                        {arrival.difference <= 5 && arrival.difference >= -5 ? (
-                          "On Time"
-                        ) : arrival.difference < -5 ? (
-                          `${Math.abs(arrival.difference)}m early`
-                        ) : (
-                          `${arrival.difference}m late`
-                        )}
-                      </Badge>
-                    </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
-  };
-
-  const renderLaborBySkill = () => {
-    const laborBySkill = reportData?.laborBySkill || [];
-    
-    return (
-      <div className="space-y-6" data-testid="labor-by-skill-report">
-        <Card data-testid="card-labor-chart">
-          <CardHeader>
-            <CardTitle>Labor Hours by Skill Role</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {laborBySkill.length === 0 ? (
-              <div className="h-[300px] flex items-center justify-center text-muted-foreground" data-testid="empty-labor-chart">
-                No skill role data for selected period
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart 
-                  data={laborBySkill}
-                  layout="vertical"
-                >
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis type="number" className="text-xs" />
-                  <YAxis dataKey="skillName" type="category" className="text-xs" width={120} />
-                  <Tooltip 
-                    contentStyle={{ 
-                      backgroundColor: "hsl(var(--card))", 
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "var(--radius)",
-                    }} 
-                  />
-                  <Legend />
-                  <Bar dataKey="scheduledHours" name="Scheduled Hours" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="actualHours" name="Actual Hours" fill="hsl(var(--chart-2))" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {laborBySkill.map((skill, idx) => (
-            <Card key={skill.skillName} data-testid={`skill-card-${idx}`}>
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <div 
-                    className="w-3 h-3 rounded-full" 
-                    style={{ backgroundColor: skill.color }}
-                  />
-                  <span data-testid={`skill-name-${idx}`}>{skill.skillName}</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground text-sm">Scheduled</span>
-                    <span className="font-medium" data-testid={`skill-scheduled-${idx}`}>{Math.round(skill.scheduledHours * 10) / 10}h</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground text-sm">Actual</span>
-                    <span className="font-medium" data-testid={`skill-actual-${idx}`}>{Math.round(skill.actualHours * 10) / 10}h</span>
-                  </div>
-                  <div className="flex justify-between items-center pt-2 border-t">
-                    <span className="text-muted-foreground text-sm">Variance</span>
-                    <div className="flex items-center gap-1">
-                      {skill.actualHours >= skill.scheduledHours ? (
-                        <TrendingUp className="h-3 w-3 text-green-500" />
-                      ) : (
-                        <TrendingDown className="h-3 w-3 text-destructive" />
-                      )}
-                      <span className={skill.actualHours >= skill.scheduledHours ? "text-green-600" : "text-destructive"} data-testid={`skill-variance-${idx}`}>
-                        {Math.round((skill.actualHours - skill.scheduledHours) * 10) / 10}h
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
   const renderContent = () => {
     if (isLoading) {
       return (
@@ -424,15 +78,15 @@ export default function ReportsPage() {
 
     switch (reportType) {
       case "scheduled-hours":
-        return renderScheduledVsActualHours();
+        return <ScheduledVsActualHoursChart chartData={chartData} reportData={reportData} />;
       case "clock-ins":
-        return renderScheduledVsActualClockIns();
+        return <ScheduledVsActualClockInsChart chartData={chartData} reportData={reportData} />;
       case "on-time":
-        return renderOnTimeArrival();
+        return <OnTimeArrivalReport reportData={reportData} />;
       case "labor-skill":
-        return renderLaborBySkill();
+        return <LaborBySkillReport reportData={reportData} />;
       default:
-        return renderScheduledVsActualHours();
+        return <ScheduledVsActualHoursChart chartData={chartData} reportData={reportData} />;
     }
   };
 
