@@ -47,7 +47,7 @@ export function SkillsSpreadReport() {
   });
 
   const { data: employees, isLoading: employeesLoading } = useQuery<EmployeeWithSkills[]>({
-    queryKey: ["/api/employees", { includeSkills: true }],
+    queryKey: ["/api/scheduler/employees-with-skills"],
   });
 
   if (skillsLoading || employeesLoading) {
