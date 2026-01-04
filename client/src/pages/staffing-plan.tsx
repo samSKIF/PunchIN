@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { StaffingPlanDialog } from "@/components/staffing-plan/staffing-plan-dialog";
 import { DuplicateDialog } from "@/components/staffing-plan/duplicate-dialog";
-import { RequirementCard } from "@/components/staffing-plan/requirement-card";
+import { RequirementCard, groupPlansIntoShifts } from "@/components/staffing-plan/requirement-card";
 import type { StaffingPlan, SkillRole, Location, DayOfWeek } from "@shared/schema";
 
 interface StaffingPlanWithDetails extends StaffingPlan {
@@ -92,56 +92,58 @@ export default function StaffingPlanPage() {
 
         {isLoading ? (
           <div className="space-y-4">
-            {[...Array(7)].map((_, i) => <Skeleton key={i} className="h-24" />)}
+            {[...Array(7)].map((_, i) => <Skeleton key={i} className="h-20" />)}
           </div>
         ) : (
           <div className="space-y-3">
-            {plansByDay?.map((day) => (
-              <div
-                key={day.dayOfWeek}
-                className="flex items-stretch gap-4 p-4 rounded-lg border bg-card"
-                data-testid={`day-row-${day.dayOfWeek}`}
-              >
-                <div className="flex flex-col justify-center min-w-[120px] pr-4 border-r">
-                  <div className="flex items-center gap-2">
+            {plansByDay?.map((day) => {
+              const shifts = groupPlansIntoShifts(day.plans);
+              
+              return (
+                <div
+                  key={day.dayOfWeek}
+                  className="flex items-stretch gap-4 p-4 rounded-lg border bg-card"
+                  data-testid={`day-row-${day.dayOfWeek}`}
+                >
+                  <div className="flex flex-col justify-center min-w-[120px] pr-4 border-r">
                     <span className="font-semibold">{DAY_LABELS[day.dayOfWeek]}</span>
+                    <div className="flex items-center gap-2 mt-1">
+                      <Badge variant="secondary">
+                        <Users2 className="h-3 w-3 mr-1" />
+                        {day.totalRequired}
+                      </Badge>
+                      {day.plans.length > 0 && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6"
+                          onClick={() => setDuplicateDay(day.dayOfWeek)}
+                          aria-label={`Copy ${DAY_LABELS[day.dayOfWeek]} requirements`}
+                          data-testid={`button-duplicate-${day.dayOfWeek}`}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 mt-1">
-                    <Badge variant="secondary">
-                      <Users2 className="h-3 w-3 mr-1" />
-                      {day.totalRequired}
-                    </Badge>
-                    {day.plans.length > 0 && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6"
-                        onClick={() => setDuplicateDay(day.dayOfWeek)}
-                        aria-label={`Copy ${DAY_LABELS[day.dayOfWeek]} requirements`}
-                        data-testid={`button-duplicate-${day.dayOfWeek}`}
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                      </Button>
+
+                  <div className="flex-1 flex items-center gap-3 overflow-x-auto py-1">
+                    {shifts.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No requirements set</p>
+                    ) : (
+                      shifts.map((shift) => (
+                        <RequirementCard
+                          key={shift.key}
+                          shift={shift}
+                          onDeletePlan={(id) => deleteMutation.mutate(id)}
+                          isDeleting={deleteMutation.isPending}
+                        />
+                      ))
                     )}
                   </div>
                 </div>
-
-                <div className="flex-1 flex items-center gap-3 overflow-x-auto py-1">
-                  {day.plans.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No requirements set</p>
-                  ) : (
-                    day.plans.map((plan) => (
-                      <RequirementCard
-                        key={plan.id}
-                        plan={plan}
-                        onDelete={(id) => deleteMutation.mutate(id)}
-                        isDeleting={deleteMutation.isPending}
-                      />
-                    ))
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
