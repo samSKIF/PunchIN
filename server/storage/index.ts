@@ -6,6 +6,7 @@ import type {
   Tenant, InsertTenant, User, InsertUser, TimeEntry, InsertTimeEntry,
   Schedule, InsertSchedule, Integration, InsertIntegration, Location, InsertLocation,
   SkillRole, InsertSkillRole, UserSkillRole, InsertUserSkillRole,
+  UserLocation, InsertUserLocation,
   LocationOperatingHours, InsertLocationOperatingHours,
   EmployeeAvailability, InsertEmployeeAvailability,
   WebauthnCredential, InsertWebauthnCredential, ShiftTemplate, InsertShiftTemplate,
@@ -17,6 +18,7 @@ import * as timeEntriesStorage from "./time-entries";
 import * as schedulesStorage from "./schedules";
 import * as locationsStorage from "./locations";
 import * as skillsStorage from "./skills";
+import * as userLocationsStorage from "./user-locations";
 import * as availabilityStorage from "./availability";
 import * as webauthnStorage from "./webauthn";
 import * as integrationsStorage from "./integrations";
@@ -77,6 +79,14 @@ export interface IStorage {
   removeUserSkillRole(userId: string, skillRoleId: string): Promise<boolean>;
   setUserSkillRoles(userId: string, skillRoleIds: string[]): Promise<void>;
   getEmployeesWithSkillRoles(tenantId: string): Promise<Array<{ user: User; skillRoleIds: string[] }>>;
+  getUserLocations(userId: string): Promise<Array<UserLocation & { location: Location }>>;
+  getUserLocationIds(userId: string): Promise<string[]>;
+  addUserLocation(userLocation: InsertUserLocation): Promise<UserLocation>;
+  removeUserLocation(userId: string, locationId: string): Promise<boolean>;
+  setUserLocations(userId: string, locationIds: string[]): Promise<void>;
+  isUserAssignedToLocation(userId: string, locationId: string): Promise<boolean>;
+  getEmployeesWithLocations(tenantId: string): Promise<Array<{ user: User; locationIds: string[] }>>;
+  getUsersAtLocation(locationId: string): Promise<User[]>;
   getLocationOperatingHours(locationId: string): Promise<LocationOperatingHours[]>;
   setLocationOperatingHours(locationId: string, hours: InsertLocationOperatingHours[]): Promise<LocationOperatingHours[]>;
   getEmployeeAvailability(userId: string): Promise<EmployeeAvailability[]>;
@@ -147,6 +157,14 @@ export class DatabaseStorage implements IStorage {
   removeUserSkillRole = skillsStorage.removeUserSkillRole;
   setUserSkillRoles = skillsStorage.setUserSkillRoles;
   getEmployeesWithSkillRoles = skillsStorage.getEmployeesWithSkillRoles;
+  getUserLocations = userLocationsStorage.getUserLocations;
+  getUserLocationIds = userLocationsStorage.getUserLocationIds;
+  addUserLocation = userLocationsStorage.addUserLocation;
+  removeUserLocation = userLocationsStorage.removeUserLocation;
+  setUserLocations = userLocationsStorage.setUserLocations;
+  isUserAssignedToLocation = userLocationsStorage.isUserAssignedToLocation;
+  getEmployeesWithLocations = userLocationsStorage.getEmployeesWithLocations;
+  getUsersAtLocation = userLocationsStorage.getUsersAtLocation;
   getLocationOperatingHours = locationsStorage.getLocationOperatingHours;
   setLocationOperatingHours = locationsStorage.setLocationOperatingHours;
   getEmployeeAvailability = availabilityStorage.getEmployeeAvailability;
