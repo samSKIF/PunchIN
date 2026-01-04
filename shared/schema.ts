@@ -228,6 +228,31 @@ export const webauthnCredentials = pgTable("webauthn_credentials", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Staffing plans - defines how many staff per skill role needed for each day/time slot
+export const staffingPlans = pgTable("staffing_plans", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  locationId: varchar("location_id").references(() => locations.id, { onDelete: "set null" }),
+  dayOfWeek: dayOfWeekEnum("day_of_week").notNull(),
+  skillRoleId: varchar("skill_role_id").notNull().references(() => skillRoles.id, { onDelete: "cascade" }),
+  /** Number of employees needed for this skill on this day */
+  requiredCount: integer("required_count").notNull().default(1),
+  /** Start time of the staffing requirement (HH:MM format) */
+  startTime: text("start_time").notNull(),
+  /** End time of the staffing requirement (HH:MM format) */
+  endTime: text("end_time").notNull(),
+  /** Priority: 1=critical, 2=important, 3=nice-to-have */
+  priority: integer("priority").notNull().default(1),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  index("staffing_plans_tenant_idx").on(table.tenantId),
+  index("staffing_plans_location_idx").on(table.locationId),
+  index("staffing_plans_skill_idx").on(table.skillRoleId),
+  index("staffing_plans_day_idx").on(table.dayOfWeek),
+]);
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -364,6 +389,21 @@ export const shiftTemplateRequirementsRelations = relations(shiftTemplateRequire
   }),
 }));
 
+export const staffingPlansRelations = relations(staffingPlans, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [staffingPlans.tenantId],
+    references: [tenants.id],
+  }),
+  location: one(locations, {
+    fields: [staffingPlans.locationId],
+    references: [locations.id],
+  }),
+  skillRole: one(skillRoles, {
+    fields: [staffingPlans.skillRoleId],
+    references: [skillRoles.id],
+  }),
+}));
+
 // Insert schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({
   id: true,
@@ -430,6 +470,11 @@ export const insertWebauthnCredentialSchema = createInsertSchema(webauthnCredent
   createdAt: true,
 });
 
+export const insertStaffingPlanSchema = createInsertSchema(staffingPlans).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
@@ -469,6 +514,9 @@ export type InsertEmployeeAvailability = z.infer<typeof insertEmployeeAvailabili
 
 export type WebauthnCredential = typeof webauthnCredentials.$inferSelect;
 export type InsertWebauthnCredential = z.infer<typeof insertWebauthnCredentialSchema>;
+
+export type StaffingPlan = typeof staffingPlans.$inferSelect;
+export type InsertStaffingPlan = z.infer<typeof insertStaffingPlanSchema>;
 
 // Auth types
 export type UserRole = "super_admin" | "tenant_admin" | "manager" | "employee";
