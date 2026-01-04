@@ -1,6 +1,23 @@
 import { isSameDay, getDay } from "date-fns";
+import { z } from "zod";
 import { DAYS_OF_WEEK, type ScheduleWithRelations, type AvailabilityData, type EmployeeWithSkills } from "./types";
 import type { User, SkillRole } from "@shared/schema";
+
+/**
+ * Zod schema for shift form validation.
+ */
+export const shiftFormSchema = z.object({
+  userId: z.string(),
+  startTime: z.string().min(1, "Start time is required"),
+  endTime: z.string().min(1, "End time is required"),
+  skillRoleId: z.string(),
+  notes: z.string().optional(),
+});
+
+/**
+ * Type representing the shift form data structure.
+ */
+export type ShiftFormData = z.infer<typeof shiftFormSchema>;
 
 /**
  * Converts 24-hour time to 12-hour format with AM/PM.
@@ -134,7 +151,7 @@ export function isEmployeeAvailableForShift(
 }
 
 /**
- * Checks if an employee is available on a specific date.
+ * Checks if an employee is available on a specific date (day-level check only).
  */
 export function isEmployeeAvailableOnDate(
   availabilityData: AvailabilityData | undefined, 

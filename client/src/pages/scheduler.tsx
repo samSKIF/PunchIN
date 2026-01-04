@@ -6,13 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -20,11 +15,11 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { DndContext, DragOverlay, DragStartEvent, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
 import { ShiftCard } from "@/components/scheduler/shift-card";
 import { DraggableShift } from "@/components/scheduler/draggable-shift";
 import { DraggableEmployee, DroppableCell } from "@/components/scheduler/scheduler-cells";
+import { ShiftModal } from "@/components/scheduler/shift-modal";
 import { useSchedulerData } from "@/hooks/use-scheduler-data";
 import type { EmployeeWithSkills } from "@/components/scheduler/types";
 import { 
@@ -34,19 +29,10 @@ import {
 } from "@/components/scheduler/types";
 import {
   formatTime12h, toMinutes, getSchedulesForCell, getSchedulesForSkillCell,
-  isLocationClosed, isDateInPast, isEmployeeUnavailable, isEmployeeAvailableOnDate,
-  groupEmployeesBySkillRole, getEmployeeScheduledHours
+  isLocationClosed, isDateInPast, isEmployeeUnavailable, isEmployeeAvailableForShift,
+  isEmployeeAvailableOnDate, groupEmployeesBySkillRole, getEmployeeScheduledHours,
+  shiftFormSchema, type ShiftFormData
 } from "@/components/scheduler/scheduler-utils";
-
-const shiftSchema = z.object({
-  userId: z.string().optional(),
-  startTime: z.string().min(1, "Start time is required"),
-  endTime: z.string().min(1, "End time is required"),
-  skillRoleId: z.string().optional(),
-  notes: z.string().optional(),
-});
-
-type ShiftFormData = z.infer<typeof shiftSchema>;
 
 export default function SchedulerPage() {
   const { toast } = useToast();
@@ -79,7 +65,7 @@ export default function SchedulerPage() {
 
 
   const form = useForm<ShiftFormData>({
-    resolver: zodResolver(shiftSchema),
+    resolver: zodResolver(shiftFormSchema),
     defaultValues: {
       userId: "__unassigned__",
       startTime: "09:00",
@@ -386,7 +372,7 @@ export default function SchedulerPage() {
     const dragData = active.data.current as DragData | undefined;
     if (!dragData) return;
     
-    const isAvailable = isEmployeeAvailableOnDate(dragData.employeeId, dropData.date);
+    const isAvailable = isEmployeeAvailableOnDate(availabilityData, dragData.employeeId, dropData.date);
     if (!isAvailable) {
       toast({
         title: "Employee unavailable",
@@ -418,7 +404,7 @@ export default function SchedulerPage() {
     const endTime = watchedEndTime || "17:00";
 
     let available = employees.filter(emp => 
-      isEmployeeAvailableForShift(emp.id, targetDate, startTime, endTime)
+      isEmployeeAvailableForShift(availabilityData, emp.id, targetDate, startTime, endTime)
     );
     
     // Filter by skill when creating from skill view
@@ -665,12 +651,12 @@ export default function SchedulerPage() {
                           {weekDays.map((day, i) => (
                             <th 
                               key={i} 
-                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) || isDateInPast(day) ? "bg-muted-foreground/20" : ""}`}
+                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(availabilityData, i) || isDateInPast(day) ? "bg-muted-foreground/20" : ""}`}
                             >
                               <div>{DAY_LABELS[i]}</div>
                               <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
-                              {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
-                              {isDateInPast(day) && !isLocationClosed(i) && <div className="text-xs text-muted-foreground">Past</div>}
+                              {isLocationClosed(availabilityData, i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                              {isDateInPast(day) && !isLocationClosed(availabilityData, i) && <div className="text-xs text-muted-foreground">Past</div>}
                             </th>
                           ))}
                         </tr>
@@ -684,8 +670,8 @@ export default function SchedulerPage() {
                             </div>
                           </td>
                           {weekDays.map((day, i) => {
-                            const shifts = getSchedulesForCell(null, day);
-                            const closed = isLocationClosed(i);
+                            const shifts = getSchedulesForCell(schedules, null, day);
+                            const closed = isLocationClosed(availabilityData, i);
                             const isPast = isDateInPast(day);
                             const isBlocked = closed || isPast;
                             return (
@@ -696,7 +682,7 @@ export default function SchedulerPage() {
                                 userId={null}
                                 closed={isBlocked}
                                 isDragActive={!!activeDragData || !!activeShiftDragData}
-                                isAvailable={activeDragData ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) : true}
+                                isAvailable={activeDragData ? isEmployeeAvailableOnDate(availabilityData, activeDragData.employeeId, day) : true}
                                 isEligible={activeShiftDragData ? true : undefined}
                                 onClick={() => !isBlocked && handleCellClick(day, null)}
                                 hasShifts={shifts.length > 0}
@@ -713,7 +699,7 @@ export default function SchedulerPage() {
                           const scheduledHours = getScheduledHours(emp.id);
                           const companyLimit = tenantSettings?.defaultWeeklyHoursLimit || 40;
                           const maxHours = emp.useCompanyWeeklyLimit ? companyLimit : (emp.maxWeeklyHours || 40);
-                          const empUnavailable = (dayIndex: number) => isEmployeeUnavailable(emp.id, dayIndex);
+                          const empUnavailable = (dayIndex: number) => isEmployeeUnavailable(availabilityData, emp.id, dayIndex);
                           const isEligibleEmployee = activeShiftDragData ? eligibleEmployeeIds.has(emp.id) : undefined;
                           
                           let employeeCellClass = "p-2 text-sm border-r border-b transition-colors ";
@@ -737,13 +723,13 @@ export default function SchedulerPage() {
                                 </div>
                               </td>
                               {weekDays.map((day, i) => {
-                                const shifts = getSchedulesForCell(emp.id, day);
-                                const closed = isLocationClosed(i);
+                                const shifts = getSchedulesForCell(schedules, emp.id, day);
+                                const closed = isLocationClosed(availabilityData, i);
                                 const isPast = isDateInPast(day);
                                 const isBlocked = closed || isPast;
                                 const unavailable = empUnavailable(i);
                                 const dragIsAvailable = activeDragData 
-                                  ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) 
+                                  ? isEmployeeAvailableOnDate(availabilityData, activeDragData.employeeId, day) 
                                   : true;
                                 const isEligibleForShiftDrop = activeShiftDragData 
                                   ? eligibleEmployeeIds.has(emp.id) 
@@ -785,12 +771,12 @@ export default function SchedulerPage() {
                           {weekDays.map((day, i) => (
                             <th 
                               key={i} 
-                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(i) || isDateInPast(day) ? "bg-muted-foreground/20" : ""}`}
+                              className={`p-2 text-center text-sm font-medium border-b ${isLocationClosed(availabilityData, i) || isDateInPast(day) ? "bg-muted-foreground/20" : ""}`}
                             >
                               <div>{DAY_LABELS[i]}</div>
                               <div className="text-xs text-muted-foreground">{format(day, "MMM d")}</div>
-                              {isLocationClosed(i) && <div className="text-xs text-muted-foreground">Closed</div>}
-                              {isDateInPast(day) && !isLocationClosed(i) && <div className="text-xs text-muted-foreground">Past</div>}
+                              {isLocationClosed(availabilityData, i) && <div className="text-xs text-muted-foreground">Closed</div>}
+                              {isDateInPast(day) && !isLocationClosed(availabilityData, i) && <div className="text-xs text-muted-foreground">Past</div>}
                             </th>
                           ))}
                         </tr>
@@ -808,8 +794,8 @@ export default function SchedulerPage() {
                               </div>
                             </td>
                             {weekDays.map((day, i) => {
-                              const shifts = getSchedulesForSkillCell(role.id, day);
-                              const closed = isLocationClosed(i);
+                              const shifts = getSchedulesForSkillCell(schedules, role.id, day);
+                              const closed = isLocationClosed(availabilityData, i);
                               const isPast = isDateInPast(day);
                               const isBlocked = closed || isPast;
                               return (
@@ -858,8 +844,8 @@ export default function SchedulerPage() {
                             </div>
                           </td>
                           {weekDays.map((day, i) => {
-                            const shifts = getSchedulesForSkillCell(null, day);
-                            const closed = isLocationClosed(i);
+                            const shifts = getSchedulesForSkillCell(schedules, null, day);
+                            const closed = isLocationClosed(availabilityData, i);
                             const isPast = isDateInPast(day);
                             const isBlocked = closed || isPast;
                             return (
@@ -903,224 +889,24 @@ export default function SchedulerPage() {
         </div>
       </div>
 
-      <Dialog open={isShiftModalOpen} onOpenChange={setIsShiftModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editingShift ? "Edit Shift" : "New Shift"}</DialogTitle>
-            <DialogDescription>
-              {selectedCell && format(selectedCell.date, "EEEE, MMMM d, yyyy")}
-              {editingShift && format(new Date(editingShift.startTime), "EEEE, MMMM d, yyyy")}
-            </DialogDescription>
-          </DialogHeader>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              {/* Hide employee dropdown when creating from employee view since employee is already selected */}
-              {(!selectedCell?.userId || editingShift) && (
-                <FormField
-                  control={form.control}
-                  name="userId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Assign To</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-employee">
-                            <SelectValue placeholder="Open Shift (Unassigned)" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="__unassigned__">Open Shift</SelectItem>
-                          {availableEmployeesForModal.length === 0 ? (
-                            <div className="px-2 py-1.5 text-sm text-muted-foreground italic">
-                              No employees available
-                            </div>
-                          ) : (
-                            availableEmployeesForModal.map(emp => {
-                              const isCurrentButUnavailable = editingShift?.userId === emp.id && 
-                                selectedCell?.date && !isEmployeeAvailableOnDate(emp.id, selectedCell.date);
-                              return (
-                                <SelectItem key={emp.id} value={emp.id}>
-                                  {emp.fullName}
-                                  {isCurrentButUnavailable && " (unavailable)"}
-                                </SelectItem>
-                              );
-                            })
-                          )}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-
-              {/* Show tabs for template vs custom only when creating new shift */}
-              {!editingShift && shiftTemplates && shiftTemplates.length > 0 ? (
-                <Tabs value={shiftTimeMode} onValueChange={(v) => setShiftTimeMode(v as "template" | "custom")}>
-                  <TabsList className="w-full">
-                    <TabsTrigger value="template" className="flex-1" data-testid="tab-template">
-                      Use Template
-                    </TabsTrigger>
-                    <TabsTrigger value="custom" className="flex-1" data-testid="tab-custom">
-                      Custom Time
-                    </TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="template" className="mt-4">
-                    <div className="grid grid-cols-2 gap-2">
-                      {shiftTemplates.map((template) => (
-                        <button
-                          key={template.id}
-                          type="button"
-                          className={`p-3 rounded-md border text-left transition-all hover-elevate ${
-                            form.getValues("startTime") === template.startTime && 
-                            form.getValues("endTime") === template.endTime
-                              ? "border-primary ring-1 ring-primary"
-                              : "border-border"
-                          }`}
-                          style={{ 
-                            borderLeftWidth: "4px",
-                            borderLeftColor: template.color || "#6366f1",
-                          }}
-                          onClick={() => {
-                            form.setValue("startTime", template.startTime);
-                            form.setValue("endTime", template.endTime);
-                            if (template.defaultRoleId && !selectedCell?.skillRoleId) {
-                              form.setValue("skillRoleId", template.defaultRoleId);
-                            }
-                          }}
-                          data-testid={`template-${template.id}`}
-                        >
-                          <div className="font-medium text-sm">{template.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {formatTime12h(template.startTime)} - {formatTime12h(template.endTime)}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </TabsContent>
-                  <TabsContent value="custom" className="mt-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <FormField
-                        control={form.control}
-                        name="startTime"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Start Time</FormLabel>
-                            <FormControl>
-                              <Input type="time" {...field} data-testid="input-start-time" />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="endTime"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>End Time</FormLabel>
-                            <FormControl>
-                              <Input type="time" {...field} data-testid="input-end-time" />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-                  </TabsContent>
-                </Tabs>
-              ) : (
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="startTime"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Start Time</FormLabel>
-                        <FormControl>
-                          <Input type="time" {...field} data-testid="input-start-time" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="endTime"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>End Time</FormLabel>
-                        <FormControl>
-                          <Input type="time" {...field} data-testid="input-end-time" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-              )}
-
-              {/* Hide skill dropdown when creating from skill view since skill is already selected */}
-              {(!selectedCell?.skillRoleId || editingShift) && (
-                <FormField
-                  control={form.control}
-                  name="skillRoleId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Role/Skill</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-skill-role">
-                            <SelectValue placeholder="No specific role" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="__none__">No specific role</SelectItem>
-                          {filteredSkillRolesForModal.map(role => (
-                            <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-
-              <FormField
-                control={form.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Notes</FormLabel>
-                    <FormControl>
-                      <Textarea {...field} placeholder="Optional notes..." data-testid="input-notes" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <DialogFooter className="gap-2">
-                {editingShift && (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    onClick={() => deleteShiftMutation.mutate(editingShift.id)}
-                    disabled={deleteShiftMutation.isPending}
-                    data-testid="button-delete-shift"
-                  >
-                    Delete
-                  </Button>
-                )}
-                <Button type="submit" disabled={createShiftMutation.isPending || updateShiftMutation.isPending} data-testid="button-save-shift">
-                  {editingShift ? "Update" : "Create"} Shift
-                </Button>
-              </DialogFooter>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
+      <ShiftModal
+        isOpen={isShiftModalOpen}
+        onOpenChange={setIsShiftModalOpen}
+        form={form}
+        editingShift={editingShift}
+        selectedCell={selectedCell}
+        availableEmployees={availableEmployeesForModal}
+        filteredSkillRoles={filteredSkillRolesForModal}
+        shiftTemplates={shiftTemplates}
+        shiftTimeMode={shiftTimeMode}
+        setShiftTimeMode={setShiftTimeMode}
+        availabilityData={availabilityData}
+        onSubmit={onSubmit}
+        onDelete={() => editingShift && deleteShiftMutation.mutate(editingShift.id)}
+        isCreating={createShiftMutation.isPending}
+        isUpdating={updateShiftMutation.isPending}
+        isDeleting={deleteShiftMutation.isPending}
+      />
 
       <DragOverlay>
         {activeDragData && (
