@@ -17,6 +17,7 @@ export { EditEmployeeDialog } from "./edit-employee-dialog";
 export { CreateEmployeeDialog } from "./create-employee-dialog";
 export { AvailabilityTab } from "./availability-tab";
 export { SkillsSection } from "./skills-section";
+export { LocationsSection } from "./locations-section";
 export { TimeHistoryTab } from "./time-history-tab";
 export { PunchMapSection, type NearbyLocation } from "./punch-map-section";
 export { PunchActions } from "./punch-actions";

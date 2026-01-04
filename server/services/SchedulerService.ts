@@ -219,9 +219,29 @@ export function isDateInPast(date: Date): boolean {
 }
 
 /**
+ * Check if an employee is assigned to work at a specific location.
+ * @param userId - Employee's user ID
+ * @param locationId - Location ID to check
+ * @returns Null if assigned, or error message if not assigned
+ */
+export async function checkLocationAssignment(
+  userId: string,
+  locationId: string
+): Promise<string | null> {
+  const isAssigned = await storage.isUserAssignedToLocation(userId, locationId);
+  if (!isAssigned) {
+    const location = await storage.getLocation(locationId);
+    const locationName = location?.name || "this location";
+    return `Employee is not assigned to work at ${locationName}`;
+  }
+  return null;
+}
+
+/**
  * Validate shift creation/update constraints.
  * Combines all validation checks into one function.
  * @param userId - Employee's user ID (optional for open shifts)
+ * @param locationId - Location ID for the shift
  * @param shiftStart - Start time of the shift
  * @param shiftEnd - End time of the shift
  * @param timezoneOffset - Client timezone offset in minutes
@@ -230,6 +250,7 @@ export function isDateInPast(date: Date): boolean {
  */
 export async function validateShiftAssignment(
   userId: string | null,
+  locationId: string,
   shiftStart: Date,
   shiftEnd: Date,
   timezoneOffset: number = 0,
@@ -241,6 +262,11 @@ export async function validateShiftAssignment(
 
   if (!userId) {
     return null;
+  }
+
+  const locationError = await checkLocationAssignment(userId, locationId);
+  if (locationError) {
+    return locationError;
   }
 
   const availabilityError = await checkAvailabilityConflict(userId, shiftStart, shiftEnd, timezoneOffset);

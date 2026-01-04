@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  User, Briefcase, Calendar, Tag, FileText, Upload, RefreshCw, Copy, Check
+  User, Briefcase, Calendar, Tag, FileText, Upload, RefreshCw, Copy, Check, MapPin
 } from "lucide-react";
+import type { UserLocation, Location } from "@shared/schema";
+import { LocationAssignmentsTab } from "./tabs/location-assignments-tab";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -42,6 +44,12 @@ export function EditEmployeeDialog({
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
   const [editFormTab, setEditFormTab] = useState<string>("role");
   const [selectedEmployeeSkillRoles, setSelectedEmployeeSkillRoles] = useState<string[]>([]);
+  const [selectedEmployeeLocations, setSelectedEmployeeLocations] = useState<string[]>([]);
+
+  const { data: employeeLocations } = useQuery<Array<UserLocation & { location: Location }>>({
+    queryKey: ["/api/employees", employee.id, "locations"],
+    enabled: isOpen,
+  });
 
   const editForm = useForm<EditEmployeeForm>({
     resolver: zodResolver(editEmployeeSchema),
@@ -89,22 +97,31 @@ export function EditEmployeeDialog({
       if (employeeSkillRoles) {
         setSelectedEmployeeSkillRoles(employeeSkillRoles.map(r => r.id));
       }
+      if (employeeLocations) {
+        setSelectedEmployeeLocations(employeeLocations.map(l => l.locationId));
+      }
     }
-  }, [employee, isOpen, employeeSkillRoles, editForm]);
+  }, [employee, isOpen, employeeSkillRoles, employeeLocations, editForm]);
 
   const updateEmployeeMutation = useMutation({
-    mutationFn: async (data: EditEmployeeForm & { id: string; skillRoleIds: string[] }) => {
-      const { id: empId, ...updates } = data;
+    mutationFn: async (data: EditEmployeeForm & { id: string; skillRoleIds: string[]; locationIds: string[] }) => {
+      const { id: empId, locationIds, ...updates } = data;
       const response = await apiRequest("PATCH", `/api/employees/${empId}`, updates);
       if (!response.ok) {
         const errorData = await response.json();
         throw new Error(errorData.error || "Failed to update employee");
+      }
+      const locationsResponse = await apiRequest("PUT", `/api/employees/${empId}/locations`, { locationIds });
+      if (!locationsResponse.ok) {
+        const errorData = await locationsResponse.json();
+        throw new Error(errorData.error || "Failed to update employee locations");
       }
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
       queryClient.invalidateQueries({ queryKey: ["/api/employees", employee.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/employees", employee.id, "locations"] });
       toast({ title: "Employee updated", description: "The employee information has been updated." });
       handleCloseDialog();
     },
@@ -178,6 +195,7 @@ export function EditEmployeeDialog({
       profilePictureUrl: uploadedFiles.profilePictureUrl || data.profilePictureUrl,
       identityDocumentUrl: uploadedFiles.identityDocumentUrl || data.identityDocumentUrl,
       skillRoleIds: selectedEmployeeSkillRoles,
+      locationIds: selectedEmployeeLocations,
     });
   };
 
@@ -209,10 +227,11 @@ export function EditEmployeeDialog({
           <Form {...editForm}>
             <form onSubmit={editForm.handleSubmit(handleSubmit)} className="space-y-4">
               <Tabs value={editFormTab} onValueChange={setEditFormTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-4 mb-4">
+                <TabsList className="grid w-full grid-cols-5 mb-4">
                   <TabsTrigger value="role" data-testid="tab-role"><Briefcase className="h-4 w-4 mr-2" />Role</TabsTrigger>
                   <TabsTrigger value="personal" data-testid="tab-personal"><User className="h-4 w-4 mr-2" />Personal</TabsTrigger>
                   <TabsTrigger value="skills" data-testid="tab-skills"><Tag className="h-4 w-4 mr-2" />Skills</TabsTrigger>
+                  <TabsTrigger value="locations" data-testid="tab-locations"><MapPin className="h-4 w-4 mr-2" />Locations</TabsTrigger>
                   <TabsTrigger value="documents" data-testid="tab-documents"><FileText className="h-4 w-4 mr-2" />Documents</TabsTrigger>
                 </TabsList>
 
@@ -408,6 +427,13 @@ export function EditEmployeeDialog({
                       <p className="text-sm">Create skill roles in Settings to assign them to employees</p>
                     </div>
                   )}
+                </TabsContent>
+
+                <TabsContent value="locations" className="space-y-4 mt-0">
+                  <LocationAssignmentsTab
+                    selectedLocationIds={selectedEmployeeLocations}
+                    onLocationChange={setSelectedEmployeeLocations}
+                  />
                 </TabsContent>
 
                 <TabsContent value="documents" className="space-y-4 mt-0">

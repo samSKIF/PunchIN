@@ -15,13 +15,14 @@ import {
   PersonalInfoCard,
   EmploymentDetailsCard,
   SkillsSection,
+  LocationsSection,
   TimeHistoryTab,
   AvailabilityTab,
   EditEmployeeDialog,
   type SafeEmployee,
   type TimeEntryWithLocation,
 } from "@/components/employee";
-import type { SkillRole } from "@shared/schema";
+import type { SkillRole, Location, UserLocation } from "@shared/schema";
 
 export default function EmployeeProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -64,6 +65,11 @@ export default function EmployeeProfilePage() {
 
   const { data: skillRoles } = useQuery<SkillRole[]>({
     queryKey: ["/api/skill-roles"],
+  });
+
+  const { data: employeeLocations } = useQuery<Array<UserLocation & { location: Location }>>({
+    queryKey: ["/api/employees", id, "locations"],
+    enabled: !!id,
   });
 
   const { data: tenantSettings } = useQuery<{
@@ -180,6 +186,7 @@ export default function EmployeeProfilePage() {
                 />
               </div>
               <SkillsSection skillRoles={employeeSkillRoles} />
+              <LocationsSection locations={employeeLocations?.map(ul => ul.location)} />
             </TabsContent>
 
             <TabsContent value="history">

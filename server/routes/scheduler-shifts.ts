@@ -9,6 +9,7 @@ import {
   checkAvailabilityConflict,
   checkShiftOverlap,
   checkWeeklyHoursLimit,
+  checkLocationAssignment,
 } from "../services/SchedulerService";
 
 const router = Router();
@@ -39,6 +40,11 @@ router.post("/shifts", requireRole("tenant_admin", "manager"), async (req, res) 
       const user = await storage.getUser(userId);
       if (!user || user.tenantId !== req.session.tenantId) {
         return res.status(404).json({ error: "Employee not found" });
+      }
+
+      const locationAssignment = await checkLocationAssignment(userId, locationId);
+      if (locationAssignment) {
+        return res.status(400).json({ error: locationAssignment });
       }
 
       const shiftStart = new Date(startTime);
@@ -126,6 +132,11 @@ router.patch("/shifts/:id", requireRole("tenant_admin", "manager"), async (req, 
     const finalEndTime = (updates.endTime || schedule.endTime) as Date;
     
     if (finalUserId && finalStartTime && finalEndTime) {
+      const locationAssignment = await checkLocationAssignment(finalUserId, schedule.locationId!);
+      if (locationAssignment) {
+        return res.status(400).json({ error: locationAssignment });
+      }
+
       const conflict = await checkAvailabilityConflict(finalUserId, finalStartTime, finalEndTime, timezoneOffset || 0);
       if (conflict) {
         return res.status(400).json({ error: conflict });

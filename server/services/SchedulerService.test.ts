@@ -394,6 +394,7 @@ describe("SchedulerService", () => {
       
       const result = await validateShiftAssignment(
         "user-1",
+        "location-1",
         yesterday,
         yesterdayEnd
       );
@@ -411,6 +412,7 @@ describe("SchedulerService", () => {
       
       const result = await validateShiftAssignment(
         null,
+        "location-1",
         tomorrow,
         tomorrowEnd
       );
