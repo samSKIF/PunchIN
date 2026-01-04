@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -40,7 +41,7 @@ interface StaffingPlanDialogProps {
 export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, onSuccess }: StaffingPlanDialogProps) {
   const { toast } = useToast();
   const [timeMode, setTimeMode] = useState<"shift" | "custom">("shift");
-  const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek>("monday");
+  const [selectedDays, setSelectedDays] = useState<DayOfWeek[]>(["monday"]);
   const [locationId, setLocationId] = useState<string>("__all__");
   const [shiftSlotId, setShiftSlotId] = useState<string>("");
   const [startTime, setStartTime] = useState("09:00");
@@ -52,10 +53,14 @@ export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, 
   });
   const shiftSlots = shiftsData?.templates || [];
 
+  const toggleDay = (day: DayOfWeek) => {
+    setSelectedDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
+  };
+
   useEffect(() => {
     if (open) {
       setSkillCounts({});
-      setDayOfWeek("monday");
+      setSelectedDays(["monday"]);
       setLocationId("__all__");
       setShiftSlotId(shiftSlots[0]?.id || "");
       setStartTime("09:00");
@@ -81,10 +86,11 @@ export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, 
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/staffing-plan/by-day"] });
+      const dayCount = selectedDays.length;
       if (data.errors.length > 0) {
-        toast({ title: "Partial success", description: `Created ${data.created.length}, failed ${data.errors.length}`, variant: "destructive" });
+        toast({ title: "Partial success", description: `Created ${data.created.length}, ${data.errors.length} skipped (duplicates)`, variant: "destructive" });
       } else {
-        toast({ title: "Staffing requirements created", description: `Added ${data.created.length} requirements for ${dayOfWeek}` });
+        toast({ title: "Staffing requirements created", description: `Added ${data.created.length} requirements across ${dayCount} day${dayCount > 1 ? "s" : ""}` });
       }
       onSuccess();
     },
@@ -94,11 +100,21 @@ export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, 
   });
 
   const handleSubmit = () => {
-    const entries = Object.entries(skillCounts)
-      .filter(([, count]) => count > 0)
-      .map(([skillRoleId, requiredCount]) => {
+    if (selectedDays.length === 0) {
+      toast({ title: "No days selected", description: "Please select at least one day", variant: "destructive" });
+      return;
+    }
+
+    const skillEntries = Object.entries(skillCounts).filter(([, count]) => count > 0);
+    if (skillEntries.length === 0) {
+      toast({ title: "No skills selected", description: "Please enter at least one skill count", variant: "destructive" });
+      return;
+    }
+
+    const shiftName = timeMode === "shift" ? shiftSlots.find(s => s.id === shiftSlotId)?.name : "Custom";
+    const entries = selectedDays.flatMap(dayOfWeek =>
+      skillEntries.map(([skillRoleId, requiredCount]) => {
         const skill = skillRoles?.find(r => r.id === skillRoleId);
-        const shiftName = timeMode === "shift" ? shiftSlots.find(s => s.id === shiftSlotId)?.name : "Custom";
         return {
           name: `${shiftName} - ${skill?.name || "Role"}`,
           dayOfWeek,
@@ -108,12 +124,9 @@ export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, 
           endTime,
           locationId: locationId === "__all__" ? undefined : locationId,
         };
-      });
+      })
+    );
 
-    if (entries.length === 0) {
-      toast({ title: "No skills selected", description: "Please enter at least one skill count", variant: "destructive" });
-      return;
-    }
     createMutation.mutate(entries);
   };
 
@@ -133,24 +146,32 @@ export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, 
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="day-select">Day</Label>
-              <Select value={dayOfWeek} onValueChange={(v) => setDayOfWeek(v as DayOfWeek)}>
-                <SelectTrigger id="day-select" data-testid="select-day"><SelectValue /></SelectTrigger>
-                <SelectContent>{DAYS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}</SelectContent>
-              </Select>
+          <div>
+            <Label className="text-sm font-medium mb-2 block">Days</Label>
+            <div className="grid grid-cols-4 gap-2">
+              {DAYS.map(day => (
+                <div key={day.value} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`day-${day.value}`}
+                    checked={selectedDays.includes(day.value)}
+                    onCheckedChange={() => toggleDay(day.value)}
+                    data-testid={`checkbox-day-${day.value}`}
+                  />
+                  <Label htmlFor={`day-${day.value}`} className="text-sm cursor-pointer">{day.label.slice(0, 3)}</Label>
+                </div>
+              ))}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="location-select">Location</Label>
-              <Select value={locationId} onValueChange={setLocationId}>
-                <SelectTrigger id="location-select" data-testid="select-location"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All locations</SelectItem>
-                  {locations?.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="location-select">Location</Label>
+            <Select value={locationId} onValueChange={setLocationId}>
+              <SelectTrigger id="location-select" data-testid="select-location"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All locations</SelectItem>
+                {locations?.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
 
           <Tabs value={timeMode} onValueChange={(v) => setTimeMode(v as "shift" | "custom")}>
@@ -216,8 +237,8 @@ export function StaffingPlanDialog({ open, onOpenChange, skillRoles, locations, 
             </div>
           </div>
 
-          <Button onClick={handleSubmit} className="w-full" disabled={createMutation.isPending || totalStaff === 0} data-testid="button-save-plan">
-            {createMutation.isPending ? "Creating..." : `Create Requirements (${totalStaff} staff)`}
+          <Button onClick={handleSubmit} className="w-full" disabled={createMutation.isPending || totalStaff === 0 || selectedDays.length === 0} data-testid="button-save-plan">
+            {createMutation.isPending ? "Creating..." : `Create Requirements (${totalStaff} staff × ${selectedDays.length} day${selectedDays.length !== 1 ? "s" : ""})`}
           </Button>
         </div>
       </DialogContent>
