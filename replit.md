@@ -21,9 +21,18 @@ I want iterative development. Ask before making major changes. I prefer detailed
 │   ├── components/
 │   │   ├── ui/              # Shadcn UI components
 │   │   ├── scheduler/       # Scheduler-specific components (utils, types, availability)
+│   │   ├── employee/        # Employee management components (dialogs, forms, tabs)
+│   │   ├── locations/       # Location management components (dialogs, cards, hours)
+│   │   ├── super-admin/     # Super admin dashboard components (tenant dialogs, stats)
+│   │   ├── team/            # Team page components (filters, table, create dialog)
+│   │   ├── reports/         # Reports page components (charts, types)
+│   │   ├── shift-settings/  # Shift settings components (cards, dialogs, lists)
+│   │   ├── skill-roles/     # Skill roles components (cards, form dialogs)
+│   │   ├── settings/        # Settings page components (sections, buttons)
+│   │   ├── auth/            # Authentication flow components (steps, types)
 │   │   ├── admin-layout.tsx # Admin dashboard layout wrapper
 │   │   └── admin-sidebar.tsx # Admin navigation sidebar
-│   ├── pages/               # Route pages
+│   ├── pages/               # Route pages (all under 250 lines)
 │   ├── lib/                 # Utilities and context
 │   └── hooks/               # Custom React hooks
 ├── server/
@@ -90,7 +99,15 @@ I want iterative development. Ask before making major changes. I prefer detailed
 - **express-session**: Session management
 
 ## Recent Changes
-- **Phase 5 Completed**: Refactored codebase to meet 250-line file limit:
+- **Phase 6 Completed**: Frontend refactoring to meet 250-line file limit:
+  - Split employee-profile.tsx (1,478→210 lines)
+  - Split tenant-admin-dashboard.tsx (1,130→171 lines)
+  - Split employee-punch.tsx (1,087→231 lines)
+  - Split locations.tsx (665→205 lines)
+  - Split super-admin-dashboard.tsx (538→119 lines)
+  - All 16 page files now under 250 lines
+  - Created 9 new component directories with 50+ extracted components
+- **Phase 5 Completed**: Backend refactoring to meet 250-line file limit:
   - Split routes.ts (1932→77 lines) into 13 domain-specific route modules
   - Split storage.ts (689→5 lines) into 10 domain-specific storage modules
   - Split scheduler-utils.ts (281→158 lines) into focused utility modules
