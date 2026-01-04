@@ -924,6 +924,7 @@ export default function SchedulerPage() {
                                 isAvailable={activeDragData ? isEmployeeAvailableOnDate(activeDragData.employeeId, day) : true}
                                 isEligible={activeShiftDragData ? true : undefined}
                                 onClick={() => !closed && handleCellClick(day, null)}
+                                hasShifts={shifts.length > 0}
                               >
                                 {shifts.map(shift => (
                                   <DraggableShift key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
@@ -983,6 +984,7 @@ export default function SchedulerPage() {
                                     isEligible={isEligibleForShiftDrop}
                                     onClick={() => !unavailable && handleCellClick(day, emp.id)}
                                     unavailable={unavailable}
+                                    hasShifts={shifts.length > 0}
                                   >
                                     {shifts.map(shift => (
                                       <DraggableShift key={shift.id} shift={shift} onClick={(e) => handleShiftClick(shift, e)} />
@@ -1420,6 +1422,7 @@ function DroppableCell({
   onClick, 
   children,
   unavailable = false,
+  hasShifts = false,
 }: { 
   id: string; 
   date: Date;
@@ -1431,6 +1434,7 @@ function DroppableCell({
   onClick: () => void;
   children: React.ReactNode;
   unavailable?: boolean;
+  hasShifts?: boolean;
 }) {
   const { isOver, setNodeRef } = useDroppable({
     id,
@@ -1465,16 +1469,36 @@ function DroppableCell({
     <td 
       ref={setNodeRef}
       className={`${cellClass} group/cell`}
-      onClick={() => !closed && !isDragActive && !unavailable && onClick()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget || (e.target as HTMLElement).closest('[data-cell-content]')) {
+          if (!closed && !isDragActive && !unavailable) onClick();
+        }
+      }}
       data-testid={`cell-${id}`}
     >
-      <div className="space-y-1 relative h-full min-h-[60px]">
+      <div className="space-y-1 relative h-full min-h-[60px]" data-cell-content>
         {children}
-        {isClickable && (
+        {isClickable && !hasShifts && (
           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/cell:opacity-100 transition-opacity pointer-events-none">
             <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
               <Plus className="w-5 h-5 text-primary" />
             </div>
+          </div>
+        )}
+        {isClickable && hasShifts && (
+          <div className="invisible group-hover/cell:visible mt-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClick();
+              }}
+              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 px-2 py-1 rounded bg-primary/10 hover:bg-primary/20 transition-colors"
+              data-testid={`add-shift-${id}`}
+            >
+              <Plus className="w-3 h-3" />
+              Add shift
+            </button>
           </div>
         )}
       </div>
