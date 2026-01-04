@@ -1,13 +1,11 @@
 import { useState, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { startOfWeek, endOfWeek, addWeeks, subWeeks, format, addDays } from "date-fns";
-import { ChevronLeft, ChevronRight, Send, Plus, Clock, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
 import { AdminLayout } from "@/components/admin-layout";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -18,8 +16,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { DndContext, DragOverlay, DragStartEvent, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
 import { ShiftCard } from "@/components/scheduler/shift-card";
 import { DraggableShift } from "@/components/scheduler/draggable-shift";
-import { DraggableEmployee, DroppableCell } from "@/components/scheduler/scheduler-cells";
+import { DroppableCell } from "@/components/scheduler/scheduler-cells";
 import { ShiftModal } from "@/components/scheduler/shift-modal";
+import { SchedulerHeader } from "@/components/scheduler/scheduler-header";
+import { EmployeeSidebar } from "@/components/scheduler/employee-sidebar";
 import { useSchedulerData } from "@/hooks/use-scheduler-data";
 import type { EmployeeWithSkills } from "@/components/scheduler/types";
 import { 
@@ -518,127 +518,26 @@ export default function SchedulerPage() {
       
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         <div className="max-w-full mx-auto p-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-            <div className="flex items-center gap-3">
-              <Select value={selectedLocationId} onValueChange={setSelectedLocationId}>
-                <SelectTrigger className="w-[200px]" data-testid="select-location">
-                  <SelectValue placeholder="Select location" />
-                </SelectTrigger>
-                <SelectContent>
-                  {locations.map(loc => (
-                    <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <div className="flex items-center gap-1">
-                <Button variant="outline" size="icon" onClick={() => setCurrentWeekStart(w => subWeeks(w, 1))} data-testid="button-prev-week">
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="text-sm font-medium min-w-[180px] text-center">
-                  {format(currentWeekStart, "MMM d")} - {format(weekEnd, "MMM d, yyyy")}
-                </span>
-                <Button variant="outline" size="icon" onClick={() => setCurrentWeekStart(w => addWeeks(w, 1))} data-testid="button-next-week">
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                variant={viewMode === "employee" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setViewMode("employee")}
-                data-testid="button-view-employee"
-              >
-                <Users className="h-4 w-4 mr-1" />
-                By Employee
-              </Button>
-              <Button
-                variant={viewMode === "skill" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setViewMode("skill")}
-                data-testid="button-view-skill"
-              >
-                <Clock className="h-4 w-4 mr-1" />
-                By Skill
-              </Button>
-            </div>
-
-            <Button
-              onClick={() => publishMutation.mutate()}
-              disabled={!unpublishedCount?.count || publishMutation.isPending}
-              data-testid="button-publish"
-            >
-              <Send className="h-4 w-4 mr-2" />
-              Publish {unpublishedCount?.count ? `(${unpublishedCount.count})` : ""}
-            </Button>
-          </div>
+          <SchedulerHeader
+            locations={locations}
+            selectedLocationId={selectedLocationId}
+            onLocationChange={setSelectedLocationId}
+            currentWeekStart={currentWeekStart}
+            weekEnd={weekEnd}
+            onPrevWeek={() => setCurrentWeekStart(w => subWeeks(w, 1))}
+            onNextWeek={() => setCurrentWeekStart(w => addWeeks(w, 1))}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            unpublishedCount={unpublishedCount?.count || 0}
+            onPublish={() => publishMutation.mutate()}
+            isPublishing={publishMutation.isPending}
+          />
 
           <div className="flex gap-4">
-            <Card className="w-64 shrink-0">
-              <CardHeader className="py-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Users className="h-4 w-4" />
-                  Employees by Skill
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-2">
-                <ScrollArea className="h-[calc(100vh-280px)]">
-                  <div className="space-y-2">
-                    {skillRoles?.map(role => {
-                      const roleEmployees = employeesBySkillRole.get(role.id) || [];
-                      if (roleEmployees.length === 0) return null;
-                      return (
-                        <Collapsible key={role.id} defaultOpen>
-                          <CollapsibleTrigger className="flex items-center justify-between w-full p-2 rounded-md hover-elevate">
-                            <div className="flex items-center gap-2">
-                              <div 
-                                className="w-3 h-3 rounded-full" 
-                                style={{ backgroundColor: role.color || "#6366f1" }} 
-                              />
-                              <span className="text-sm font-medium">{role.name}</span>
-                            </div>
-                            <Badge variant="secondary" className="text-xs">{roleEmployees.length}</Badge>
-                          </CollapsibleTrigger>
-                          <CollapsibleContent className="pl-2 pt-1 space-y-1">
-                            {roleEmployees.map(emp => (
-                              <DraggableEmployee 
-                                key={`${emp.id}-${role.id}`} 
-                                employee={emp} 
-                                skillRoleId={role.id}
-                                skillRoleColor={role.color || "#6366f1"}
-                              />
-                            ))}
-                          </CollapsibleContent>
-                        </Collapsible>
-                      );
-                    })}
-                    
-                    {(employeesBySkillRole.get("unassigned")?.length || 0) > 0 && (
-                      <Collapsible defaultOpen>
-                        <CollapsibleTrigger className="flex items-center justify-between w-full p-2 rounded-md hover-elevate">
-                          <span className="text-sm font-medium text-muted-foreground">No Skill Assigned</span>
-                          <Badge variant="secondary" className="text-xs">
-                            {employeesBySkillRole.get("unassigned")?.length || 0}
-                          </Badge>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="pl-2 pt-1 space-y-1">
-                          {employeesBySkillRole.get("unassigned")?.map(emp => (
-                            <DraggableEmployee 
-                              key={`${emp.id}-unassigned`} 
-                              employee={emp} 
-                              skillRoleId={null}
-                              skillRoleColor={undefined}
-                            />
-                          ))}
-                        </CollapsibleContent>
-                      </Collapsible>
-                    )}
-                  </div>
-                </ScrollArea>
-              </CardContent>
-            </Card>
+            <EmployeeSidebar
+              skillRoles={skillRoles}
+              employeesBySkillRole={employeesBySkillRole}
+            />
 
             <Card className="flex-1 overflow-hidden">
               <ScrollArea className="h-[calc(100vh-200px)]">
