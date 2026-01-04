@@ -1,29 +1,22 @@
-import { Clock, Pencil, Trash2, Users } from "lucide-react";
+import { Clock, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { formatTime12h, daysOfWeekOptions, type ShiftTemplateWithRequirements, type SkillRole } from "./types";
+import { formatTime12h, daysOfWeekOptions, type ShiftTemplateWithRequirements } from "./types";
 
 interface ShiftRuleCardProps {
   template: ShiftTemplateWithRequirements;
-  skillRoles?: SkillRole[];
   onEdit: (template: ShiftTemplateWithRequirements) => void;
   onDelete: (id: string) => void;
 }
 
-export function ShiftRuleCard({ template, skillRoles, onEdit, onDelete }: ShiftRuleCardProps) {
+export function ShiftRuleCard({ template, onEdit, onDelete }: ShiftRuleCardProps) {
   const getDaysLabel = () => {
     const days = template.daysOfWeek;
     if (!days || days.length === 0 || days.length === 7) return "All days";
     if (days.length === 5 && !days.includes("saturday") && !days.includes("sunday")) return "Weekdays";
     if (days.length === 2 && days.includes("saturday") && days.includes("sunday")) return "Weekends";
     return days.map(d => daysOfWeekOptions.find(o => o.value === d)?.label || d).join(", ");
-  };
-
-  const requirementsSummary = () => {
-    if (!template.requirements || template.requirements.length === 0) return null;
-    const total = template.requirements.reduce((sum, r) => sum + r.requiredCount, 0);
-    return `${total} staff`;
   };
 
   return (
@@ -46,16 +39,6 @@ export function ShiftRuleCard({ template, skillRoles, onEdit, onDelete }: ShiftR
       </TableCell>
       <TableCell>
         <span className="text-sm text-muted-foreground">{getDaysLabel()}</span>
-      </TableCell>
-      <TableCell>
-        {requirementsSummary() ? (
-          <div className="flex items-center gap-1 text-sm text-muted-foreground">
-            <Users className="h-3 w-3" />
-            {requirementsSummary()}
-          </div>
-        ) : (
-          <span className="text-muted-foreground">-</span>
-        )}
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-1">

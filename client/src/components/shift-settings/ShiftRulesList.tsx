@@ -4,11 +4,10 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { EmptyState } from "@/components/empty-state";
 import { ShiftRuleCard } from "./ShiftRuleCard";
-import type { ShiftTemplateWithRequirements, SkillRole } from "./types";
+import type { ShiftTemplateWithRequirements } from "./types";
 
 interface ShiftRulesListProps {
   templates: ShiftTemplateWithRequirements[] | undefined;
-  skillRoles: SkillRole[] | undefined;
   isLoading: boolean;
   onEdit: (template: ShiftTemplateWithRequirements) => void;
   onDelete: (id: string) => void;
@@ -17,7 +16,6 @@ interface ShiftRulesListProps {
 
 export function ShiftRulesList({
   templates,
-  skillRoles,
   isLoading,
   onEdit,
   onDelete,
@@ -31,9 +29,9 @@ export function ShiftRulesList({
     return (
       <EmptyState
         icon={Clock}
-        title="No shift templates yet"
-        description="Create shift templates to define staffing requirements for auto-scheduling"
-        actionLabel="Add Shift Template"
+        title="No shift slots yet"
+        description="Create shift slots to define time blocks for scheduling"
+        actionLabel="Add Shift Slot"
         onAction={onAddNew}
       />
     );
@@ -47,7 +45,6 @@ export function ShiftRulesList({
             <TableHead>Shift Name</TableHead>
             <TableHead>Time</TableHead>
             <TableHead>Days</TableHead>
-            <TableHead>Staff Needed</TableHead>
             <TableHead className="w-[100px]">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -56,7 +53,6 @@ export function ShiftRulesList({
             <ShiftRuleCard
               key={template.id}
               template={template}
-              skillRoles={skillRoles}
               onEdit={onEdit}
               onDelete={onDelete}
             />

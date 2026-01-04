@@ -11,7 +11,6 @@ import {
   ShiftRuleFormDialog,
   ShiftRulesList,
   type ShiftTemplateWithRequirements,
-  type SkillRole,
   type Location,
   type ShiftTemplateForm,
 } from "@/components/shift-settings";
@@ -35,10 +34,6 @@ export default function ShiftSettingsPage() {
   
   const shiftTemplates = templatesResponse?.templates;
 
-  const { data: skillRoles } = useQuery<SkillRole[]>({
-    queryKey: ["/api/skill-roles"],
-  });
-
   const { data: locations } = useQuery<Location[]>({
     queryKey: ["/api/locations"],
   });
@@ -51,10 +46,10 @@ export default function ShiftSettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shift-templates"] });
       handleCloseDialog();
-      toast({ title: "Shift template created", description: "The shift template has been created successfully." });
+      toast({ title: "Shift slot created", description: "The shift slot has been created successfully." });
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error?.message || "Failed to create shift template.", variant: "destructive" });
+      toast({ title: "Error", description: error?.message || "Failed to create shift slot.", variant: "destructive" });
     },
   });
 
@@ -66,10 +61,10 @@ export default function ShiftSettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shift-templates"] });
       handleCloseDialog();
-      toast({ title: "Shift template updated", description: "The shift template has been updated successfully." });
+      toast({ title: "Shift slot updated", description: "The shift slot has been updated successfully." });
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error?.message || "Failed to update shift template.", variant: "destructive" });
+      toast({ title: "Error", description: error?.message || "Failed to update shift slot.", variant: "destructive" });
     },
   });
 
@@ -79,10 +74,10 @@ export default function ShiftSettingsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shift-templates"] });
-      toast({ title: "Shift template deleted", description: "The shift template has been removed." });
+      toast({ title: "Shift slot deleted", description: "The shift slot has been removed." });
     },
     onError: () => {
-      toast({ title: "Error", description: "Failed to delete shift template.", variant: "destructive" });
+      toast({ title: "Error", description: "Failed to delete shift slot.", variant: "destructive" });
     },
   });
 
@@ -127,17 +122,16 @@ export default function ShiftSettingsPage() {
         <div className="flex justify-between items-center gap-4 mb-6">
           <div>
             <p className="text-muted-foreground">
-              {shiftTemplates?.length || 0} shift template{(shiftTemplates?.length || 0) !== 1 ? "s" : ""}
+              Define time slots for scheduling. {shiftTemplates?.length || 0} shift slot{(shiftTemplates?.length || 0) !== 1 ? "s" : ""} configured.
             </p>
           </div>
           <Button onClick={handleOpenDialog} data-testid="button-add-shift-template">
-            <Plus className="h-4 w-4 mr-2" />Add Shift Template
+            <Plus className="h-4 w-4 mr-2" />Add Shift Slot
           </Button>
         </div>
 
         <ShiftRulesList
           templates={shiftTemplates}
-          skillRoles={skillRoles}
           isLoading={isLoading}
           onEdit={handleEditTemplate}
           onDelete={(id) => deleteTemplateMutation.mutate(id)}
@@ -148,7 +142,6 @@ export default function ShiftSettingsPage() {
           open={isDialogOpen}
           onOpenChange={(open) => { if (!open) handleCloseDialog(); else setIsDialogOpen(true); }}
           editingTemplate={editingTemplate}
-          skillRoles={skillRoles}
           locations={locations}
           onSubmit={handleSubmit}
           isPending={createTemplateMutation.isPending || updateTemplateMutation.isPending}

@@ -1,19 +1,17 @@
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2 } from "lucide-react";
 import { useEffect } from "react";
-import { shiftTemplateSchema, presetColors, daysOfWeekOptions, type ShiftTemplateForm, type ShiftTemplateWithRequirements, type SkillRole, type Location } from "./types";
+import { shiftTemplateSchema, presetColors, daysOfWeekOptions, type ShiftTemplateForm, type ShiftTemplateWithRequirements, type Location } from "./types";
 
 interface ShiftRuleFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editingTemplate: ShiftTemplateWithRequirements | null;
-  skillRoles?: SkillRole[];
   locations?: Location[];
   onSubmit: (data: ShiftTemplateForm) => void;
   isPending: boolean;
@@ -23,7 +21,6 @@ export function ShiftRuleFormDialog({
   open,
   onOpenChange,
   editingTemplate,
-  skillRoles,
   locations,
   onSubmit,
   isPending,
@@ -38,11 +35,8 @@ export function ShiftRuleFormDialog({
       locationId: null,
       color: "#6366f1",
       isActive: true,
-      requirements: [],
     },
   });
-
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "requirements" });
 
   useEffect(() => {
     if (editingTemplate) {
@@ -54,11 +48,6 @@ export function ShiftRuleFormDialog({
         locationId: editingTemplate.locationId || null,
         color: editingTemplate.color || "#6366f1",
         isActive: editingTemplate.isActive ?? true,
-        requirements: editingTemplate.requirements?.map((r) => ({
-          skillRoleId: r.skillRoleId,
-          requiredCount: r.requiredCount,
-          priority: r.priority,
-        })) ?? [],
       });
     } else {
       form.reset({
@@ -69,7 +58,6 @@ export function ShiftRuleFormDialog({
         locationId: null,
         color: "#6366f1",
         isActive: true,
-        requirements: [],
       });
     }
   }, [editingTemplate, form, open]);
@@ -91,11 +79,11 @@ export function ShiftRuleFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editingTemplate ? "Edit Shift Template" : "Add Shift Template"}</DialogTitle>
+          <DialogTitle>{editingTemplate ? "Edit Shift Slot" : "Add Shift Slot"}</DialogTitle>
           <DialogDescription>
-            {editingTemplate ? "Update the shift template details" : "Create a reusable shift template for scheduling"}
+            {editingTemplate ? "Update shift slot details" : "Create a reusable shift time slot"}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -155,12 +143,12 @@ export function ShiftRuleFormDialog({
                 <FormItem>
                   <FormLabel>Location (Optional)</FormLabel>
                   <FormControl>
-                    <Select value={field.value || "all"} onValueChange={(v) => field.onChange(v === "all" ? null : v)}>
+                    <Select value={field.value || "__all__"} onValueChange={(v) => field.onChange(v === "__all__" ? null : v)}>
                       <SelectTrigger data-testid="select-location">
                         <SelectValue placeholder="All locations" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All locations</SelectItem>
+                        <SelectItem value="__all__">All locations</SelectItem>
                         {locations.map((loc) => (
                           <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
                         ))}
@@ -192,52 +180,6 @@ export function ShiftRuleFormDialog({
                 <FormMessage />
               </FormItem>
             )} />
-
-            {skillRoles && skillRoles.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <FormLabel>Skill Requirements</FormLabel>
-                  <Button type="button" size="sm" variant="outline" onClick={() => append({ skillRoleId: "", requiredCount: 1, priority: 1 })} data-testid="button-add-requirement">
-                    <Plus className="h-4 w-4 mr-1" />Add
-                  </Button>
-                </div>
-                {fields.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No requirements yet. Add skills needed for this shift.</p>
-                )}
-                {fields.map((field, index) => (
-                  <div key={field.id} className="flex items-end gap-2 p-3 rounded-md bg-muted/50">
-                    <FormField control={form.control} name={`requirements.${index}.skillRoleId`} render={({ field }) => (
-                      <FormItem className="flex-1">
-                        <FormLabel className="text-xs">Skill</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
-                          <SelectTrigger data-testid={`select-skill-${index}`}>
-                            <SelectValue placeholder="Select skill" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {skillRoles.map((sr) => (
-                              <SelectItem key={sr.id} value={sr.id}>{sr.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={form.control} name={`requirements.${index}.requiredCount`} render={({ field }) => (
-                      <FormItem className="w-20">
-                        <FormLabel className="text-xs">Count</FormLabel>
-                        <FormControl>
-                          <Input type="number" min={1} {...field} onChange={(e) => field.onChange(parseInt(e.target.value) || 1)} data-testid={`input-count-${index}`} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <Button type="button" size="icon" variant="ghost" onClick={() => remove(index)} data-testid={`button-remove-requirement-${index}`}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
 
             <DialogFooter className="gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
