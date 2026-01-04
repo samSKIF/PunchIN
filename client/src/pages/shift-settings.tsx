@@ -16,6 +16,11 @@ import {
   type ShiftTemplateForm,
 } from "@/components/shift-settings";
 
+interface ShiftTemplatesResponse {
+  templates: ShiftTemplateWithRequirements[];
+  total: number;
+}
+
 export default function ShiftSettingsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -24,9 +29,11 @@ export default function ShiftSettingsPage() {
   
   const isAdmin = user?.role === "tenant_admin";
 
-  const { data: shiftTemplates, isLoading } = useQuery<ShiftTemplateWithRequirements[]>({
+  const { data: templatesResponse, isLoading } = useQuery<ShiftTemplatesResponse>({
     queryKey: ["/api/shift-templates"],
   });
+  
+  const shiftTemplates = templatesResponse?.templates;
 
   const { data: skillRoles } = useQuery<SkillRole[]>({
     queryKey: ["/api/skill-roles"],

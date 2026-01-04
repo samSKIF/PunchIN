@@ -5,7 +5,6 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDes
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect } from "react";
 import { shiftTemplateSchema, presetColors, daysOfWeekOptions, type ShiftTemplateForm, type ShiftTemplateWithRequirements, type SkillRole, type Location } from "./types";
