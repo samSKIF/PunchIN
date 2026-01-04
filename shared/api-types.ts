@@ -402,6 +402,63 @@ export interface ReportDataResponse {
   skillRoles: SkillRole[];
 }
 
+// ==================== Skills Distribution Report Types ====================
+
+/** Skill coverage metrics */
+export interface SkillCoverageMetric {
+  skillId: string;
+  skillName: string;
+  color: string;
+  employeeCount: number;
+  /** Coverage ratio: employeeCount / totalEmployees */
+  coverageRatio: number;
+  /** Risk level based on coverage */
+  riskLevel: "critical" | "low" | "adequate" | "high";
+}
+
+/** Employee skill gap */
+export interface EmployeeSkillGap {
+  employeeId: string;
+  employeeName: string;
+  skillCount: number;
+  skillIds: string[];
+}
+
+/** Training recommendation */
+export interface TrainingRecommendation {
+  skillId: string;
+  skillName: string;
+  color: string;
+  priority: "high" | "medium" | "low";
+  reason: string;
+  currentCount: number;
+  suggestedTrainees: string[];
+}
+
+/** Skills distribution dashboard response */
+export interface SkillsDistributionResponse {
+  /** Summary statistics */
+  summary: {
+    totalEmployees: number;
+    totalSkillRoles: number;
+    employeesWithNoSkills: number;
+    averageSkillsPerEmployee: number;
+    criticalSkillGaps: number;
+  };
+  /** Per-skill coverage metrics */
+  skillCoverage: SkillCoverageMetric[];
+  /** Employees with zero or few skills */
+  employeeGaps: EmployeeSkillGap[];
+  /** Training recommendations prioritized by urgency */
+  trainingRecommendations: TrainingRecommendation[];
+  /** Skill distribution for charts */
+  skillDistribution: Array<{
+    name: string;
+    value: number;
+    color: string;
+  }>;
+}
+
 // ==================== Profile Types ====================
 
 /** Update profile request */

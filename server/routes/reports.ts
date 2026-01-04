@@ -1,6 +1,12 @@
 import { Router, Request, Response } from "express";
 import { storage } from "../storage";
 import { requireRole } from "../auth";
+import type { 
+  SkillCoverageMetric, 
+  EmployeeSkillGap, 
+  TrainingRecommendation,
+  SkillsDistributionResponse 
+} from "@shared/api-types";
 
 const router = Router();
 const authAdminManager = requireRole("tenant_admin", "manager");
@@ -140,6 +146,100 @@ router.get("/data", authAdminManager, async (req: Request, res: Response) => {
   } catch (error) {
     console.error("Error fetching report data:", error);
     res.status(500).json({ error: "Failed to fetch report data" });
+  }
+});
+
+/**
+ * Get skills distribution analytics for dashboard
+ * @route GET /api/reports/skills-distribution
+ */
+router.get("/skills-distribution", authAdminManager, async (req: Request, res: Response) => {
+  try {
+    const tenantId = req.session.tenantId;
+    if (!tenantId) return res.status(400).json({ error: "Tenant not found" });
+
+    const [skillRoles, employeesWithSkills] = await Promise.all([
+      storage.getSkillRolesByTenant(tenantId),
+      storage.getEmployeesWithSkillRoles(tenantId),
+    ]);
+
+    const totalEmployees = employeesWithSkills.length;
+    const totalSkillRoles = skillRoles.length;
+
+    // Calculate skill coverage metrics
+    const skillCoverage: SkillCoverageMetric[] = skillRoles.map(skill => {
+      const count = employeesWithSkills.filter(e => e.skillRoleIds.includes(skill.id)).length;
+      const ratio = totalEmployees > 0 ? count / totalEmployees : 0;
+      let riskLevel: SkillCoverageMetric["riskLevel"] = "adequate";
+      if (count === 0) riskLevel = "critical";
+      else if (count === 1) riskLevel = "low";
+      else if (ratio > 0.5) riskLevel = "high";
+      return {
+        skillId: skill.id,
+        skillName: skill.name,
+        color: skill.color || "#6366f1",
+        employeeCount: count,
+        coverageRatio: ratio,
+        riskLevel,
+      };
+    });
+
+    // Employees with no skills
+    const employeesWithNoSkills = employeesWithSkills.filter(e => e.skillRoleIds.length === 0);
+    const employeeGaps: EmployeeSkillGap[] = employeesWithNoSkills.map(e => ({
+      employeeId: e.user.id,
+      employeeName: e.user.fullName,
+      skillCount: 0,
+      skillIds: [],
+    }));
+
+    // Training recommendations based on gaps
+    const trainingRecommendations: TrainingRecommendation[] = skillCoverage
+      .filter(s => s.riskLevel === "critical" || s.riskLevel === "low")
+      .sort((a, b) => a.employeeCount - b.employeeCount)
+      .slice(0, 5)
+      .map(skill => ({
+        skillId: skill.skillId,
+        skillName: skill.skillName,
+        color: skill.color,
+        priority: skill.riskLevel === "critical" ? "high" : "medium",
+        reason: skill.employeeCount === 0 
+          ? "No employees trained" 
+          : `Only ${skill.employeeCount} employee(s) trained - single point of failure`,
+        currentCount: skill.employeeCount,
+        suggestedTrainees: employeesWithNoSkills.slice(0, 3).map(e => e.user.fullName),
+      }));
+
+    // Calculate summary
+    const totalSkillAssignments = employeesWithSkills.reduce((sum, e) => sum + e.skillRoleIds.length, 0);
+    const averageSkillsPerEmployee = totalEmployees > 0 ? totalSkillAssignments / totalEmployees : 0;
+    const criticalSkillGaps = skillCoverage.filter(s => s.riskLevel === "critical").length;
+
+    // Skill distribution for charts
+    const skillDistribution = skillCoverage.map(s => ({
+      name: s.skillName,
+      value: s.employeeCount,
+      color: s.color,
+    }));
+
+    const response: SkillsDistributionResponse = {
+      summary: {
+        totalEmployees,
+        totalSkillRoles,
+        employeesWithNoSkills: employeesWithNoSkills.length,
+        averageSkillsPerEmployee: Math.round(averageSkillsPerEmployee * 10) / 10,
+        criticalSkillGaps,
+      },
+      skillCoverage,
+      employeeGaps,
+      trainingRecommendations,
+      skillDistribution,
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error("Error fetching skills distribution:", error);
+    res.status(500).json({ error: "Failed to fetch skills distribution data" });
   }
 });
 
