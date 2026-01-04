@@ -13,6 +13,7 @@ import TenantAdminDashboard from "@/pages/tenant-admin-dashboard";
 import LocationsPage from "@/pages/locations";
 import SkillRolesPage from "@/pages/skill-roles";
 import ShiftSettingsPage from "@/pages/shift-settings";
+import StaffingPlanPage from "@/pages/staffing-plan";
 import EmployeePunchPage from "@/pages/employee-punch";
 import EmployeeProfilePage from "@/pages/employee-profile";
 import SettingsPage from "@/pages/settings";
@@ -106,6 +107,14 @@ function Router() {
         {() => (
           <ProtectedRoute 
             component={ShiftSettingsPage} 
+            allowedRoles={["tenant_admin"]} 
+          />
+        )}
+      </Route>
+      <Route path="/admin/staffing-plan">
+        {() => (
+          <ProtectedRoute 
+            component={StaffingPlanPage} 
             allowedRoles={["tenant_admin"]} 
           />
         )}

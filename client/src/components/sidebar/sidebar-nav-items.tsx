@@ -1,6 +1,6 @@
 import { 
   Clock, LayoutDashboard, Users, CalendarDays, BarChart3, Settings,
-  CalendarCheck, UserCog, Tag, CheckCircle, ClipboardList, MapPin
+  CalendarCheck, UserCog, Tag, CheckCircle, ClipboardList, MapPin, Users2
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -30,12 +30,13 @@ export const scheduleGroup: NavGroup = {
   title: "Schedule",
   icon: CalendarDays,
   testId: "nav-schedule-group",
-  matchPaths: ["/scheduler", "/availability", "/skill-roles", "/shift-settings"],
+  matchPaths: ["/scheduler", "/availability", "/skill-roles", "/shift-settings", "/staffing-plan"],
   items: [
     { title: "Schedule", href: "/admin/scheduler", icon: CalendarCheck, testId: "nav-scheduler" },
     { title: "Team Availability", href: "/admin/availability", icon: UserCog, testId: "nav-availability" },
     { title: "Roles / Skills", href: "/admin/skill-roles", icon: Tag, testId: "nav-skill-roles" },
     { title: "Shift Settings", href: "/admin/shift-settings", icon: ClipboardList, testId: "nav-shift-settings", adminOnly: true },
+    { title: "Staffing Plan", href: "/admin/staffing-plan", icon: Users2, testId: "nav-staffing-plan", adminOnly: true },
   ],
 };
 
