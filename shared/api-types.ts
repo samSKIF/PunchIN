@@ -244,6 +244,8 @@ export interface CreateSkillRoleRequest {
   name: string;
   description?: string;
   color?: string;
+  coverageTargetMode?: "percentage" | "absolute";
+  coverageTargetValue?: number;
 }
 
 /** Update skill role request */
@@ -251,6 +253,8 @@ export interface UpdateSkillRoleRequest {
   name?: string;
   description?: string;
   color?: string;
+  coverageTargetMode?: "percentage" | "absolute";
+  coverageTargetValue?: number;
 }
 
 /** Set user skill roles request */

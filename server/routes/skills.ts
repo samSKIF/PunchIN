@@ -19,14 +19,29 @@ router.get("/skill-roles", authAll, async (req: Request, res: Response) => {
 router.post("/skill-roles", authAdmin, async (req: Request, res: Response) => {
   try {
     if (!req.session.tenantId) return res.status(400).json({ error: "No tenant associated" });
-    const { name, description, color } = req.body;
+    const { name, description, color, coverageTargetMode, coverageTargetValue } = req.body;
     if (!name) return res.status(400).json({ error: "Role name is required" });
+    
+    // Validate coverage target
+    if (coverageTargetMode && !["percentage", "absolute"].includes(coverageTargetMode)) {
+      return res.status(400).json({ error: "Invalid coverage target mode" });
+    }
+    if (coverageTargetValue !== undefined) {
+      if (coverageTargetMode === "percentage" && (coverageTargetValue < 1 || coverageTargetValue > 100)) {
+        return res.status(400).json({ error: "Percentage must be between 1 and 100" });
+      }
+      if (coverageTargetMode === "absolute" && coverageTargetValue < 1) {
+        return res.status(400).json({ error: "Absolute value must be at least 1" });
+      }
+    }
     
     const skillRole = await storage.createSkillRole({
       tenantId: req.session.tenantId,
       name,
       description: description || null,
       color: color || "#6366f1",
+      coverageTargetMode: coverageTargetMode || "percentage",
+      coverageTargetValue: coverageTargetValue ?? 20,
     });
     res.status(201).json(skillRole);
   } catch {
@@ -40,11 +55,28 @@ router.patch("/skill-roles/:id", authAdmin, async (req: Request, res: Response) 
     if (!existing || existing.tenantId !== req.session.tenantId) {
       return res.status(404).json({ error: "Skill role not found" });
     }
-    const { name, description, color } = req.body;
+    const { name, description, color, coverageTargetMode, coverageTargetValue } = req.body;
+    
+    // Validate coverage target
+    const mode = coverageTargetMode || existing.coverageTargetMode;
+    if (coverageTargetMode && !["percentage", "absolute"].includes(coverageTargetMode)) {
+      return res.status(400).json({ error: "Invalid coverage target mode" });
+    }
+    if (coverageTargetValue !== undefined) {
+      if (mode === "percentage" && (coverageTargetValue < 1 || coverageTargetValue > 100)) {
+        return res.status(400).json({ error: "Percentage must be between 1 and 100" });
+      }
+      if (mode === "absolute" && coverageTargetValue < 1) {
+        return res.status(400).json({ error: "Absolute value must be at least 1" });
+      }
+    }
+    
     const skillRole = await storage.updateSkillRole(req.params.id, {
       name: name || existing.name,
       description: description !== undefined ? description : existing.description,
       color: color || existing.color,
+      coverageTargetMode: coverageTargetMode || existing.coverageTargetMode,
+      coverageTargetValue: coverageTargetValue ?? existing.coverageTargetValue,
     });
     res.json(skillRole);
   } catch {

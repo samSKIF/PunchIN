@@ -135,6 +135,10 @@ export const skillRoles = pgTable("skill_roles", {
   name: text("name").notNull(),
   description: text("description"),
   color: text("color").default("#6366f1"),
+  /** Coverage target mode: 'percentage' or 'absolute' */
+  coverageTargetMode: text("coverage_target_mode").default("percentage"),
+  /** Target value: percentage (1-100) or absolute number of employees */
+  coverageTargetValue: integer("coverage_target_value").default(20),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => [
   index("skill_roles_tenant_idx").on(table.tenantId),
