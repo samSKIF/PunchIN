@@ -1,6 +1,6 @@
 import { 
   tenants, users, timeEntries, schedules, integrations, locations, skillRoles, userSkillRoles,
-  locationOperatingHours, employeeAvailability, webauthnCredentials,
+  locationOperatingHours, employeeAvailability, webauthnCredentials, shiftTemplates,
   type Tenant, type InsertTenant,
   type User, type InsertUser,
   type TimeEntry, type InsertTimeEntry,
@@ -12,6 +12,7 @@ import {
   type LocationOperatingHours, type InsertLocationOperatingHours,
   type EmployeeAvailability, type InsertEmployeeAvailability,
   type WebauthnCredential, type InsertWebauthnCredential,
+  type ShiftTemplate, type InsertShiftTemplate,
   type DayOfWeek,
 } from "@shared/schema";
 import { db } from "./db";
@@ -76,6 +77,13 @@ export interface IStorage {
   createSkillRole(skillRole: InsertSkillRole): Promise<SkillRole>;
   updateSkillRole(id: string, skillRole: Partial<InsertSkillRole>): Promise<SkillRole | undefined>;
   deleteSkillRole(id: string): Promise<boolean>;
+
+  // Shift template operations
+  getShiftTemplatesByTenant(tenantId: string): Promise<ShiftTemplate[]>;
+  getShiftTemplate(id: string): Promise<ShiftTemplate | undefined>;
+  createShiftTemplate(shiftTemplate: InsertShiftTemplate): Promise<ShiftTemplate>;
+  updateShiftTemplate(id: string, shiftTemplate: Partial<InsertShiftTemplate>): Promise<ShiftTemplate | undefined>;
+  deleteShiftTemplate(id: string): Promise<boolean>;
 
   // User skill role operations
   getUserSkillRoles(userId: string): Promise<Array<UserSkillRole & { skillRole: SkillRole }>>;
@@ -469,6 +477,33 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSkillRole(id: string): Promise<boolean> {
     await db.delete(skillRoles).where(eq(skillRoles.id, id));
+    return true;
+  }
+
+  // Shift template operations
+  async getShiftTemplatesByTenant(tenantId: string): Promise<ShiftTemplate[]> {
+    return db.select().from(shiftTemplates)
+      .where(eq(shiftTemplates.tenantId, tenantId))
+      .orderBy(shiftTemplates.name);
+  }
+
+  async getShiftTemplate(id: string): Promise<ShiftTemplate | undefined> {
+    const [template] = await db.select().from(shiftTemplates).where(eq(shiftTemplates.id, id));
+    return template || undefined;
+  }
+
+  async createShiftTemplate(shiftTemplate: InsertShiftTemplate): Promise<ShiftTemplate> {
+    const [created] = await db.insert(shiftTemplates).values(shiftTemplate).returning();
+    return created;
+  }
+
+  async updateShiftTemplate(id: string, shiftTemplate: Partial<InsertShiftTemplate>): Promise<ShiftTemplate | undefined> {
+    const [updated] = await db.update(shiftTemplates).set(shiftTemplate).where(eq(shiftTemplates.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async deleteShiftTemplate(id: string): Promise<boolean> {
+    await db.delete(shiftTemplates).where(eq(shiftTemplates.id, id));
     return true;
   }
 
