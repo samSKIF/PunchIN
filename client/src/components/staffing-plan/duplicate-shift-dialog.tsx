@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,13 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ShiftRequirement } from "./requirement-card";
 import type { DayOfWeek, Location } from "@shared/schema";
+
+interface ShiftTemplate {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+}
 
 const DAYS: { value: DayOfWeek; label: string }[] = [
   { value: "monday", label: "Monday" }, { value: "tuesday", label: "Tuesday" },
@@ -32,11 +39,24 @@ interface DuplicateShiftDialogProps {
 export function DuplicateShiftDialog({ open, onOpenChange, shift, sourceDay, onSuccess }: DuplicateShiftDialogProps) {
   const { toast } = useToast();
   const [selectedDays, setSelectedDays] = useState<DayOfWeek[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [newStartTime, setNewStartTime] = useState("");
   const [newEndTime, setNewEndTime] = useState("");
   const [newLocationId, setNewLocationId] = useState<string>("");
 
   const { data: locations } = useQuery<Location[]>({ queryKey: ["/api/locations"] });
+  const { data: templatesData } = useQuery<{ templates: ShiftTemplate[] }>({ queryKey: ["/api/shift-templates"] });
+  const shiftTemplates = templatesData?.templates || [];
+
+  useEffect(() => {
+    if (selectedTemplateId && selectedTemplateId !== "custom") {
+      const template = shiftTemplates.find(t => t.id === selectedTemplateId);
+      if (template) {
+        setNewStartTime(template.startTime);
+        setNewEndTime(template.endTime);
+      }
+    }
+  }, [selectedTemplateId, shiftTemplates]);
 
   const duplicateMutation = useMutation({
     mutationFn: async () => {
@@ -83,6 +103,7 @@ export function DuplicateShiftDialog({ open, onOpenChange, shift, sourceDay, onS
 
   const resetForm = () => {
     setSelectedDays([]);
+    setSelectedTemplateId("");
     setNewStartTime("");
     setNewEndTime("");
     setNewLocationId("");
@@ -125,6 +146,23 @@ export function DuplicateShiftDialog({ open, onOpenChange, shift, sourceDay, onS
             </div>
           </div>
 
+          {shiftTemplates.length > 0 && (
+            <div>
+              <Label htmlFor="shift-template" className="text-sm">Use Shift Template</Label>
+              <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
+                <SelectTrigger id="shift-template" data-testid="select-shift-template">
+                  <SelectValue placeholder="Select a predefined shift..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="custom">Custom time</SelectItem>
+                  {shiftTemplates.map(t => (
+                    <SelectItem key={t.id} value={t.id}>{t.name} ({t.startTime} - {t.endTime})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="new-start-time" className="text-sm">New Start Time</Label>
@@ -132,7 +170,7 @@ export function DuplicateShiftDialog({ open, onOpenChange, shift, sourceDay, onS
                 id="new-start-time"
                 type="time"
                 value={newStartTime}
-                onChange={(e) => setNewStartTime(e.target.value)}
+                onChange={(e) => { setNewStartTime(e.target.value); setSelectedTemplateId("custom"); }}
                 placeholder={shift?.startTime}
                 data-testid="input-new-start-time"
               />
@@ -143,7 +181,7 @@ export function DuplicateShiftDialog({ open, onOpenChange, shift, sourceDay, onS
                 id="new-end-time"
                 type="time"
                 value={newEndTime}
-                onChange={(e) => setNewEndTime(e.target.value)}
+                onChange={(e) => { setNewEndTime(e.target.value); setSelectedTemplateId("custom"); }}
                 placeholder={shift?.endTime}
                 data-testid="input-new-end-time"
               />
