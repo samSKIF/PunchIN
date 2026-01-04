@@ -235,3 +235,47 @@ export function filterSkillRolesForEmployee(
   }
   return (skillRoles || []).filter(role => selectedEmployee.skillRoleIds.includes(role.id));
 }
+
+interface AvailableEmployeeParams {
+  employees: User[] | undefined;
+  employeesWithSkills: EmployeeWithSkills[] | undefined;
+  availabilityData: AvailabilityData | undefined;
+  targetDate: Date | null;
+  startTime: string;
+  endTime: string;
+  skillRoleFilter?: string | null;
+  currentAssigneeId?: string | null;
+}
+
+/**
+ * Filters employees based on availability, skills, and includes current assignee.
+ */
+export function getAvailableEmployeesForModal({
+  employees, employeesWithSkills, availabilityData, targetDate,
+  startTime, endTime, skillRoleFilter, currentAssigneeId
+}: AvailableEmployeeParams): User[] {
+  if (!employees) return [];
+  if (!targetDate) return employees;
+
+  let available = employees.filter(emp => 
+    isEmployeeAvailableForShift(availabilityData, emp.id, targetDate, startTime, endTime)
+  );
+  
+  if (skillRoleFilter && employeesWithSkills) {
+    const employeesWithThisSkill = new Set(
+      employeesWithSkills
+        .filter(e => e.skillRoleIds?.includes(skillRoleFilter))
+        .map(e => e.id)
+    );
+    available = available.filter(emp => employeesWithThisSkill.has(emp.id));
+  }
+  
+  if (currentAssigneeId) {
+    const currentAssignee = employees.find(e => e.id === currentAssigneeId);
+    if (currentAssignee && !available.find(e => e.id === currentAssignee.id)) {
+      available.unshift(currentAssignee);
+    }
+  }
+  
+  return available;
+}
