@@ -153,6 +153,21 @@ export const userSkillRoles = pgTable("user_skill_roles", {
   uniqueIndex("user_skill_roles_unique_idx").on(table.userId, table.skillRoleId),
 ]);
 
+// Shift templates - predefined shift configurations
+export const shiftTemplates = pgTable("shift_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  startTime: text("start_time").notNull(), // Format: "HH:MM" in 24h format
+  endTime: text("end_time").notNull(), // Format: "HH:MM" in 24h format
+  defaultRoleId: varchar("default_role_id").references(() => skillRoles.id, { onDelete: "set null" }),
+  color: text("color").notNull().default("#6366f1"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  index("shift_templates_tenant_idx").on(table.tenantId),
+  uniqueIndex("shift_templates_tenant_name_idx").on(table.tenantId, table.name),
+]);
+
 // Location operating hours - defines when a location is open each day
 export const locationOperatingHours = pgTable("location_operating_hours", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -302,6 +317,17 @@ export const userSkillRolesRelations = relations(userSkillRoles, ({ one }) => ({
   }),
 }));
 
+export const shiftTemplatesRelations = relations(shiftTemplates, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [shiftTemplates.tenantId],
+    references: [tenants.id],
+  }),
+  defaultRole: one(skillRoles, {
+    fields: [shiftTemplates.defaultRoleId],
+    references: [skillRoles.id],
+  }),
+}));
+
 // Insert schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({
   id: true,
@@ -339,6 +365,11 @@ export const insertSkillRoleSchema = createInsertSchema(skillRoles).omit({
 });
 
 export const insertUserSkillRoleSchema = createInsertSchema(userSkillRoles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertShiftTemplateSchema = createInsertSchema(shiftTemplates).omit({
   id: true,
   createdAt: true,
 });
@@ -382,6 +413,9 @@ export type InsertSkillRole = z.infer<typeof insertSkillRoleSchema>;
 
 export type UserSkillRole = typeof userSkillRoles.$inferSelect;
 export type InsertUserSkillRole = z.infer<typeof insertUserSkillRoleSchema>;
+
+export type ShiftTemplate = typeof shiftTemplates.$inferSelect;
+export type InsertShiftTemplate = z.infer<typeof insertShiftTemplateSchema>;
 
 export type LocationOperatingHours = typeof locationOperatingHours.$inferSelect;
 export type InsertLocationOperatingHours = z.infer<typeof insertLocationOperatingHoursSchema>;
