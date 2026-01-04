@@ -10,8 +10,9 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
   ShiftRuleFormDialog,
   ShiftRulesList,
-  type ShiftTemplate,
+  type ShiftTemplateWithRequirements,
   type SkillRole,
+  type Location,
   type ShiftTemplateForm,
 } from "@/components/shift-settings";
 
@@ -19,16 +20,20 @@ export default function ShiftSettingsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<ShiftTemplate | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<ShiftTemplateWithRequirements | null>(null);
   
   const isAdmin = user?.role === "tenant_admin";
 
-  const { data: shiftTemplates, isLoading } = useQuery<ShiftTemplate[]>({
+  const { data: shiftTemplates, isLoading } = useQuery<ShiftTemplateWithRequirements[]>({
     queryKey: ["/api/shift-templates"],
   });
 
   const { data: skillRoles } = useQuery<SkillRole[]>({
     queryKey: ["/api/skill-roles"],
+  });
+
+  const { data: locations } = useQuery<Location[]>({
+    queryKey: ["/api/locations"],
   });
 
   const createTemplateMutation = useMutation({
@@ -39,17 +44,10 @@ export default function ShiftSettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shift-templates"] });
       handleCloseDialog();
-      toast({
-        title: "Shift template created",
-        description: "The shift template has been created successfully.",
-      });
+      toast({ title: "Shift template created", description: "The shift template has been created successfully." });
     },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error?.message || "Failed to create shift template. Please try again.",
-        variant: "destructive",
-      });
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error?.message || "Failed to create shift template.", variant: "destructive" });
     },
   });
 
@@ -61,17 +59,10 @@ export default function ShiftSettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shift-templates"] });
       handleCloseDialog();
-      toast({
-        title: "Shift template updated",
-        description: "The shift template has been updated successfully.",
-      });
+      toast({ title: "Shift template updated", description: "The shift template has been updated successfully." });
     },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error?.message || "Failed to update shift template. Please try again.",
-        variant: "destructive",
-      });
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error?.message || "Failed to update shift template.", variant: "destructive" });
     },
   });
 
@@ -81,21 +72,14 @@ export default function ShiftSettingsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shift-templates"] });
-      toast({
-        title: "Shift template deleted",
-        description: "The shift template has been removed.",
-      });
+      toast({ title: "Shift template deleted", description: "The shift template has been removed." });
     },
     onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to delete shift template. Please try again.",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: "Failed to delete shift template.", variant: "destructive" });
     },
   });
 
-  const handleEditTemplate = (template: ShiftTemplate) => {
+  const handleEditTemplate = (template: ShiftTemplateWithRequirements) => {
     setEditingTemplate(template);
     setIsDialogOpen(true);
   };
@@ -133,15 +117,14 @@ export default function ShiftSettingsPage() {
   return (
     <AdminLayout pageTitle="Shift Settings">
       <div className="max-w-5xl mx-auto px-4 py-8">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex justify-between items-center gap-4 mb-6">
           <div>
             <p className="text-muted-foreground">
               {shiftTemplates?.length || 0} shift template{(shiftTemplates?.length || 0) !== 1 ? "s" : ""}
             </p>
           </div>
           <Button onClick={handleOpenDialog} data-testid="button-add-shift-template">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Shift Template
+            <Plus className="h-4 w-4 mr-2" />Add Shift Template
           </Button>
         </div>
 
@@ -156,12 +139,10 @@ export default function ShiftSettingsPage() {
 
         <ShiftRuleFormDialog
           open={isDialogOpen}
-          onOpenChange={(open) => {
-            if (!open) handleCloseDialog();
-            else setIsDialogOpen(true);
-          }}
+          onOpenChange={(open) => { if (!open) handleCloseDialog(); else setIsDialogOpen(true); }}
           editingTemplate={editingTemplate}
           skillRoles={skillRoles}
+          locations={locations}
           onSubmit={handleSubmit}
           isPending={createTemplateMutation.isPending || updateTemplateMutation.isPending}
         />
