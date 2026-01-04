@@ -188,6 +188,7 @@ export default function SchedulerPage() {
         endTime: endDateTime.toISOString(),
         skillRoleId: data.skillRoleId === "__none__" ? null : (data.skillRoleId || null),
         notes: data.notes || null,
+        timezoneOffset: new Date().getTimezoneOffset(),
       });
       return res.json();
     },
@@ -234,6 +235,8 @@ export default function SchedulerPage() {
       if (data.skillRoleId !== undefined) {
         updatePayload.skillRoleId = data.skillRoleId === "__none__" ? null : (data.skillRoleId || null);
       }
+      
+      updatePayload.timezoneOffset = new Date().getTimezoneOffset();
 
       const res = await apiRequest("PATCH", `/api/scheduler/shifts/${id}`, updatePayload);
       return res.json();
@@ -286,6 +289,7 @@ export default function SchedulerPage() {
     mutationFn: async ({ shiftId, userId }: { shiftId: string; userId: string | null }) => {
       const res = await apiRequest("PATCH", `/api/scheduler/shifts/${shiftId}`, {
         userId: userId,
+        timezoneOffset: new Date().getTimezoneOffset(),
       });
       return res.json();
     },

@@ -107,11 +107,13 @@ const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frid
  * Check if a shift conflicts with an employee's availability.
  * Returns null if no conflict, or an error message describing the conflict.
  * Handles overnight availability windows (e.g., 22:00-06:00) and shifts spanning midnight.
+ * @param timezoneOffset - Client timezone offset in minutes (e.g., -240 for UTC+4)
  */
 async function checkAvailabilityConflict(
   userId: string,
   shiftStart: Date,
-  shiftEnd: Date
+  shiftEnd: Date,
+  timezoneOffset: number = 0
 ): Promise<string | null> {
   const availability = await storage.getEmployeeAvailability(userId);
   if (availability.length === 0) {
@@ -119,20 +121,25 @@ async function checkAvailabilityConflict(
     return null;
   }
 
-  // Get the day of week for the shift start
-  const dayOfWeek = DAY_NAMES[shiftStart.getDay()];
+  // Convert UTC times to local times using the provided offset
+  // timezoneOffset is in minutes, negative for positive UTC offsets (e.g., -240 for UTC+4)
+  const localStart = new Date(shiftStart.getTime() - timezoneOffset * 60 * 1000);
+  const localEnd = new Date(shiftEnd.getTime() - timezoneOffset * 60 * 1000);
+
+  // Get the day of week for the shift start in local time
+  const dayOfWeek = DAY_NAMES[localStart.getUTCDay()];
   const dayAvailability = availability.find(a => a.dayOfWeek === dayOfWeek);
   
   // Also check previous day for overnight availability that might cover this shift
-  const prevDayIndex = (shiftStart.getDay() + 6) % 7;
+  const prevDayIndex = (localStart.getUTCDay() + 6) % 7;
   const prevDayOfWeek = DAY_NAMES[prevDayIndex];
   const prevDayAvailability = availability.find(a => a.dayOfWeek === prevDayOfWeek);
 
-  const shiftStartMinutes = shiftStart.getHours() * 60 + shiftStart.getMinutes();
-  let shiftEndMinutes = shiftEnd.getHours() * 60 + shiftEnd.getMinutes();
+  const shiftStartMinutes = localStart.getUTCHours() * 60 + localStart.getUTCMinutes();
+  let shiftEndMinutes = localEnd.getUTCHours() * 60 + localEnd.getUTCMinutes();
   
-  // Handle overnight shifts (end time on next day)
-  const shiftSpansMidnight = shiftEnd.getDate() !== shiftStart.getDate();
+  // Handle overnight shifts (end time on next day) - use local dates for comparison
+  const shiftSpansMidnight = localEnd.getUTCDate() !== localStart.getUTCDate();
   if (shiftSpansMidnight) {
     shiftEndMinutes += 24 * 60;
   }
@@ -1339,7 +1346,7 @@ export async function registerRoutes(
   // Create a new shift
   app.post("/api/scheduler/shifts", requireRole("tenant_admin", "manager"), async (req, res) => {
     try {
-      const { locationId, userId, startTime, endTime, skillRoleId, notes } = req.body;
+      const { locationId, userId, startTime, endTime, skillRoleId, notes, timezoneOffset } = req.body;
 
       // Validate location
       const location = await storage.getLocation(locationId);
@@ -1354,10 +1361,10 @@ export async function registerRoutes(
           return res.status(404).json({ error: "Employee not found" });
         }
 
-        // Check availability conflict
+        // Check availability conflict (use timezone offset for proper local time comparison)
         const shiftStart = new Date(startTime);
         const shiftEnd = new Date(endTime);
-        const conflict = await checkAvailabilityConflict(userId, shiftStart, shiftEnd);
+        const conflict = await checkAvailabilityConflict(userId, shiftStart, shiftEnd, timezoneOffset || 0);
         if (conflict) {
           return res.status(400).json({ error: conflict });
         }
@@ -1405,7 +1412,7 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Shift not found" });
       }
 
-      const { userId, startTime, endTime, skillRoleId, notes } = req.body;
+      const { userId, startTime, endTime, skillRoleId, notes, timezoneOffset } = req.body;
       const updates: any = {};
 
       if (userId !== undefined) {
@@ -1429,7 +1436,7 @@ export async function registerRoutes(
       const finalEndTime = updates.endTime || schedule.endTime;
       
       if (finalUserId && finalStartTime && finalEndTime) {
-        const conflict = await checkAvailabilityConflict(finalUserId, finalStartTime, finalEndTime);
+        const conflict = await checkAvailabilityConflict(finalUserId, finalStartTime, finalEndTime, timezoneOffset || 0);
         if (conflict) {
           return res.status(400).json({ error: conflict });
         }
