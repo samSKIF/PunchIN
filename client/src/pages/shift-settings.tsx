@@ -277,14 +277,14 @@ export default function ShiftSettingsPage() {
                         <FormLabel>Default Role (Optional)</FormLabel>
                         <FormControl>
                           <Select 
-                            value={field.value || ""} 
-                            onValueChange={(value) => field.onChange(value || null)}
+                            value={field.value || "none"} 
+                            onValueChange={(value) => field.onChange(value === "none" ? null : value)}
                           >
                             <SelectTrigger data-testid="select-default-role">
                               <SelectValue placeholder="Select a role" />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="">No default role</SelectItem>
+                              <SelectItem value="none">No default role</SelectItem>
                               {skillRoles?.map((role) => (
                                 <SelectItem key={role.id} value={role.id}>
                                   {role.name}
