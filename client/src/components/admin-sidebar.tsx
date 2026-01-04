@@ -13,7 +13,8 @@ import {
   LogOut,
   Link2,
   Check,
-  CheckCircle
+  CheckCircle,
+  ClipboardList
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -45,7 +46,8 @@ export function AdminSidebar() {
   const [scheduleOpen, setScheduleOpen] = useState(
     location.includes("/scheduler") || 
     location.includes("/availability") || 
-    location.includes("/skill-roles")
+    location.includes("/skill-roles") ||
+    location.includes("/shift-settings")
   );
   const [reportsOpen, setReportsOpen] = useState(
     location.includes("/reports")
@@ -74,7 +76,8 @@ export function AdminSidebar() {
   const isActive = (path: string) => location === path;
   const isScheduleActive = location.includes("/scheduler") || 
                            location.includes("/availability") || 
-                           location.includes("/skill-roles");
+                           location.includes("/skill-roles") ||
+                           location.includes("/shift-settings");
   const isReportsActive = location.includes("/reports");
 
   return (
@@ -173,6 +176,20 @@ export function AdminSidebar() {
                           </Link>
                         </SidebarMenuSubButton>
                       </SidebarMenuSubItem>
+                      {isAdmin && (
+                        <SidebarMenuSubItem>
+                          <SidebarMenuSubButton 
+                            asChild
+                            isActive={isActive("/admin/shift-settings")}
+                            data-testid="nav-shift-settings"
+                          >
+                            <Link href="/admin/shift-settings">
+                              <ClipboardList className="h-4 w-4" />
+                              <span>Shift Settings</span>
+                            </Link>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      )}
                     </SidebarMenuSub>
                   </CollapsibleContent>
                 </SidebarMenuItem>
