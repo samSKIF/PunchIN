@@ -20,19 +20,23 @@ I want iterative development. Ask before making major changes. I prefer detailed
 ├── client/src/
 │   ├── components/
 │   │   ├── ui/              # Shadcn UI components
-│   │   ├── scheduler/       # Scheduler-specific components
+│   │   ├── scheduler/       # Scheduler-specific components (utils, types, availability)
 │   │   ├── admin-layout.tsx # Admin dashboard layout wrapper
 │   │   └── admin-sidebar.tsx # Admin navigation sidebar
 │   ├── pages/               # Route pages
 │   ├── lib/                 # Utilities and context
 │   └── hooks/               # Custom React hooks
 ├── server/
-│   ├── routes.ts            # API route definitions
-│   ├── storage.ts           # Database access layer (IStorage interface)
+│   ├── routes.ts            # Route bootstrap (mounts domain routers)
+│   ├── routes/              # Domain-specific route modules (auth, employees, scheduler, etc.)
+│   ├── storage.ts           # Re-exports from storage/ modules
+│   ├── storage/             # Domain-specific storage modules (tenants, users, schedules, etc.)
+│   ├── services/            # Business logic (SchedulerService)
 │   ├── auth.ts              # Authentication utilities and middleware
 │   └── index.ts             # Express server setup
 └── shared/
-    └── schema.ts            # Drizzle ORM schema and types
+    ├── schema.ts            # Drizzle ORM schema and types
+    └── api-types.ts         # API request/response types
 ```
 
 ### User Roles
@@ -86,11 +90,14 @@ I want iterative development. Ask before making major changes. I prefer detailed
 - **express-session**: Session management
 
 ## Recent Changes
+- **Phase 5 Completed**: Refactored codebase to meet 250-line file limit:
+  - Split routes.ts (1932→77 lines) into 13 domain-specific route modules
+  - Split storage.ts (689→5 lines) into 10 domain-specific storage modules
+  - Split scheduler-utils.ts (281→158 lines) into focused utility modules
+- Eliminated all `any` types from backend code
 - Added PostgreSQL-backed session storage for persistence
 - Added tenant security middleware (requireTenant, verifyTenantAccess)
 - Added database indexes for multi-tenant query performance
-- Extracted scheduler components to client/src/components/scheduler/
-- Added unique constraint on username per tenant
 
 ## Development Notes
 - Run `npm run db:push` to sync schema changes
