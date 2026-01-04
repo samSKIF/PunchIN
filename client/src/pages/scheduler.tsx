@@ -981,7 +981,7 @@ export default function SchedulerPage() {
                                     isDragActive={!!activeDragData || !!activeShiftDragData}
                                     isAvailable={dragIsAvailable}
                                     isEligible={isEligibleForShiftDrop}
-                                    onClick={() => handleCellClick(day, emp.id)}
+                                    onClick={() => !unavailable && handleCellClick(day, emp.id)}
                                     unavailable={unavailable}
                                   >
                                     {shifts.map(shift => (
@@ -1463,7 +1463,7 @@ function DroppableCell({
     <td 
       ref={setNodeRef}
       className={cellClass}
-      onClick={() => !closed && !isDragActive && onClick()}
+      onClick={() => !closed && !isDragActive && !unavailable && onClick()}
       data-testid={`cell-${id}`}
     >
       <div className="space-y-1">
