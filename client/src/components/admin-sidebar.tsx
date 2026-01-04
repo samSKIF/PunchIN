@@ -63,7 +63,7 @@ export function AdminSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {mainNavItems.map(item => {
+              {mainNavItems.filter(item => !item.adminOnly || isAdmin).map(item => {
                 const Icon = item.icon;
                 return (
                   <SidebarMenuItem key={item.href}>

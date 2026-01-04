@@ -1,6 +1,6 @@
 import { 
   Clock, LayoutDashboard, Users, CalendarDays, BarChart3, Settings,
-  CalendarCheck, UserCog, Tag, CheckCircle, ClipboardList
+  CalendarCheck, UserCog, Tag, CheckCircle, ClipboardList, MapPin
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -23,6 +23,7 @@ export interface NavGroup {
 export const mainNavItems: NavItem[] = [
   { title: "Dashboard", href: "/admin", icon: LayoutDashboard, testId: "nav-dashboard" },
   { title: "Team", href: "/admin/team", icon: Users, testId: "nav-team" },
+  { title: "Locations", href: "/admin/locations", icon: MapPin, testId: "nav-locations", adminOnly: true },
 ];
 
 export const scheduleGroup: NavGroup = {
