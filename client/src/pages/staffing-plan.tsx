@@ -11,7 +11,8 @@ import { useAuth } from "@/lib/auth-context";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { StaffingPlanDialog } from "@/components/staffing-plan/staffing-plan-dialog";
 import { DuplicateDialog } from "@/components/staffing-plan/duplicate-dialog";
-import { RequirementCard, groupPlansIntoShifts } from "@/components/staffing-plan/requirement-card";
+import { DuplicateShiftDialog } from "@/components/staffing-plan/duplicate-shift-dialog";
+import { RequirementCard, groupPlansIntoShifts, type ShiftRequirement } from "@/components/staffing-plan/requirement-card";
 import type { StaffingPlan, SkillRole, Location, DayOfWeek } from "@shared/schema";
 
 interface StaffingPlanWithDetails extends StaffingPlan {
@@ -35,6 +36,7 @@ export default function StaffingPlanPage() {
   const { user } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [duplicateDay, setDuplicateDay] = useState<DayOfWeek | null>(null);
+  const [duplicateShift, setDuplicateShift] = useState<{ shift: ShiftRequirement; sourceDay: DayOfWeek } | null>(null);
 
   const isAdminOrManager = user?.role === "tenant_admin" || user?.role === "manager";
 
@@ -136,6 +138,7 @@ export default function StaffingPlanPage() {
                           key={shift.key}
                           shift={shift}
                           onDeletePlan={(id) => deleteMutation.mutate(id)}
+                          onDuplicate={(s) => setDuplicateShift({ shift: s, sourceDay: day.dayOfWeek })}
                           isDeleting={deleteMutation.isPending}
                         />
                       ))
@@ -161,6 +164,14 @@ export default function StaffingPlanPage() {
           sourceDay={duplicateDay}
           plansByDay={plansByDay}
           onSuccess={() => setDuplicateDay(null)}
+        />
+
+        <DuplicateShiftDialog
+          open={!!duplicateShift}
+          onOpenChange={(open) => { if (!open) setDuplicateShift(null); }}
+          shift={duplicateShift?.shift || null}
+          sourceDay={duplicateShift?.sourceDay || null}
+          onSuccess={() => setDuplicateShift(null)}
         />
       </div>
     </AdminLayout>

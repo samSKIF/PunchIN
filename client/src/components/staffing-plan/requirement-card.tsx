@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Clock, MapPin, Trash2, Users2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, Copy, MapPin, Trash2, Users2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ export interface ShiftRequirement {
 interface RequirementCardProps {
   shift: ShiftRequirement;
   onDeletePlan: (id: string) => void;
+  onDuplicate: (shift: ShiftRequirement) => void;
   isDeleting: boolean;
 }
 
@@ -32,7 +33,7 @@ interface RequirementCardProps {
  * Collapsed: time range, location, total count
  * Expanded: list of all skill roles with individual counts
  */
-export function RequirementCard({ shift, onDeletePlan, isDeleting }: RequirementCardProps) {
+export function RequirementCard({ shift, onDeletePlan, onDuplicate, isDeleting }: RequirementCardProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -121,6 +122,17 @@ export function RequirementCard({ shift, onDeletePlan, isDeleting }: Requirement
                 </div>
               </div>
             ))}
+            <div className="pt-2 border-t">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={(e) => { e.stopPropagation(); onDuplicate(shift); }}
+                data-testid={`button-duplicate-shift-${shift.key}`}
+              >
+                <Copy className="h-3 w-3 mr-1" />
+                Duplicate Shift
+              </Button>
+            </div>
           </div>
         </CollapsibleContent>
       </Collapsible>
