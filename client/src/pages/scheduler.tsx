@@ -1456,8 +1456,10 @@ function DroppableCell({
   } else if (unavailable) {
     cellClass += "bg-stripes";
   } else {
-    cellClass += "cursor-pointer hover-elevate";
+    cellClass += "cursor-pointer hover-elevate group";
   }
+
+  const isClickable = !closed && !unavailable;
 
   return (
     <td 
@@ -1466,8 +1468,15 @@ function DroppableCell({
       onClick={() => !closed && !isDragActive && !unavailable && onClick()}
       data-testid={`cell-${id}`}
     >
-      <div className="space-y-1">
+      <div className="space-y-1 relative min-h-[40px]">
         {children}
+        {isClickable && (
+          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+            <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
+              <Plus className="w-5 h-5 text-primary" />
+            </div>
+          </div>
+        )}
       </div>
     </td>
   );
