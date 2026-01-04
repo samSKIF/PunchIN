@@ -1,41 +1,16 @@
-import { isSameDay, getDay } from "date-fns";
-import { z } from "zod";
-import { DAYS_OF_WEEK, type ScheduleWithRelations, type AvailabilityData, type EmployeeWithSkills } from "./types";
+import { isSameDay } from "date-fns";
+import { type ScheduleWithRelations, type AvailabilityData, type EmployeeWithSkills } from "./types";
 import type { User, SkillRole } from "@shared/schema";
+import { isEmployeeAvailableForShift } from "./scheduler-availability";
 
-/**
- * Zod schema for shift form validation.
- */
-export const shiftFormSchema = z.object({
-  userId: z.string(),
-  startTime: z.string().min(1, "Start time is required"),
-  endTime: z.string().min(1, "End time is required"),
-  skillRoleId: z.string(),
-  notes: z.string().optional(),
-});
-
-/**
- * Type representing the shift form data structure.
- */
-export type ShiftFormData = z.infer<typeof shiftFormSchema>;
-
-/**
- * Converts 24-hour time to 12-hour format with AM/PM.
- */
-export function formatTime12h(time24: string): string {
-  const [hours, minutes] = time24.split(":").map(Number);
-  const period = hours >= 12 ? "PM" : "AM";
-  const hour12 = hours % 12 || 12;
-  return `${hour12}:${minutes.toString().padStart(2, "0")} ${period}`;
-}
-
-/**
- * Converts a time string (HH:MM) to total minutes since midnight.
- */
-export function toMinutes(time: string): number {
-  const [h, m] = time.split(":").map(Number);
-  return h * 60 + m;
-}
+export { shiftFormSchema, type ShiftFormData, formatTime12h, toMinutes } from "./scheduler-form";
+export { 
+  isLocationClosed, 
+  isDateInPast, 
+  isEmployeeUnavailable, 
+  isEmployeeAvailableForShift, 
+  isEmployeeAvailableOnDate 
+} from "./scheduler-availability";
 
 /**
  * Gets schedules for a specific user and date combination.
@@ -67,104 +42,6 @@ export function getSchedulesForSkillCell(
     const matchesSkill = skillRoleId === null ? s.skillRoleId === null : s.skillRoleId === skillRoleId;
     return matchesSkill && isSameDay(scheduleDate, date);
   });
-}
-
-/**
- * Checks if a location is closed on a specific day.
- */
-export function isLocationClosed(availabilityData: AvailabilityData | undefined, dayIndex: number): boolean {
-  if (!availabilityData?.operatingHours) return false;
-  const dayName = DAYS_OF_WEEK[dayIndex];
-  const hours = availabilityData.operatingHours.find(h => h.dayOfWeek === dayName);
-  return hours ? !hours.isOpen : false;
-}
-
-/**
- * Checks if a date is in the past (before today).
- */
-export function isDateInPast(date: Date): boolean {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const checkDate = new Date(date);
-  checkDate.setHours(0, 0, 0, 0);
-  return checkDate < today;
-}
-
-/**
- * Checks if an employee is unavailable on a specific day of the week.
- */
-export function isEmployeeUnavailable(
-  availabilityData: AvailabilityData | undefined, 
-  userId: string, 
-  dayIndex: number
-): boolean {
-  if (!availabilityData?.employeeAvailability) return false;
-  const availability = availabilityData.employeeAvailability[userId];
-  if (!availability || availability.length === 0) return false;
-  const dayName = DAYS_OF_WEEK[dayIndex];
-  const dayAvail = availability.find(a => a.dayOfWeek === dayName);
-  return dayAvail ? !dayAvail.isAvailable : false;
-}
-
-/**
- * Checks if an employee is available for a specific shift time window.
- */
-export function isEmployeeAvailableForShift(
-  availabilityData: AvailabilityData | undefined, 
-  userId: string, 
-  date: Date, 
-  shiftStartTime: string, 
-  shiftEndTime: string
-): boolean {
-  if (!availabilityData?.employeeAvailability) return true;
-  const availability = availabilityData.employeeAvailability[userId];
-  if (!availability || availability.length === 0) return true;
-  
-  const dayIndex = (getDay(date) + 6) % 7;
-  const dayName = DAYS_OF_WEEK[dayIndex];
-  const dayAvail = availability.find(a => a.dayOfWeek === dayName);
-  
-  if (!dayAvail || !dayAvail.isAvailable) return false;
-  if (!dayAvail.startTime || !dayAvail.endTime) return true;
-  
-  const availStart = toMinutes(dayAvail.startTime);
-  const availEnd = toMinutes(dayAvail.endTime);
-  const shiftStart = toMinutes(shiftStartTime);
-  const shiftEnd = toMinutes(shiftEndTime);
-  
-  const availIsOvernight = availEnd < availStart;
-  const shiftIsOvernight = shiftEnd < shiftStart;
-  
-  if (!availIsOvernight && !shiftIsOvernight) {
-    return shiftStart >= availStart && shiftEnd <= availEnd;
-  }
-  
-  if (availIsOvernight && !shiftIsOvernight) {
-    return shiftStart >= availStart || shiftEnd <= availEnd;
-  }
-  
-  if (availIsOvernight && shiftIsOvernight) {
-    return shiftStart >= availStart && shiftEnd <= availEnd;
-  }
-  
-  return false;
-}
-
-/**
- * Checks if an employee is available on a specific date (day-level check only).
- */
-export function isEmployeeAvailableOnDate(
-  availabilityData: AvailabilityData | undefined, 
-  userId: string, 
-  date: Date
-): boolean {
-  if (!availabilityData?.employeeAvailability) return true;
-  const availability = availabilityData.employeeAvailability[userId];
-  if (!availability || availability.length === 0) return true;
-  const dayIndex = (getDay(date) + 6) % 7;
-  const dayName = DAYS_OF_WEEK[dayIndex];
-  const dayAvail = availability.find(a => a.dayOfWeek === dayName);
-  return dayAvail ? dayAvail.isAvailable : true;
 }
 
 /**
