@@ -1036,6 +1036,86 @@ export async function registerRoutes(
     }
   });
 
+  // ============= SHIFT TEMPLATES =============
+
+  // Get all shift templates for tenant
+  app.get("/api/shift-templates", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const templates = await storage.getShiftTemplatesByTenant(req.session.tenantId);
+      res.json(templates);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch shift templates" });
+    }
+  });
+
+  // Create shift template
+  app.post("/api/shift-templates", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      if (!req.session.tenantId) {
+        return res.status(400).json({ error: "No tenant associated" });
+      }
+      const { name, startTime, endTime, defaultRoleId, color } = req.body;
+      if (!name || !startTime || !endTime) {
+        return res.status(400).json({ error: "Name, start time, and end time are required" });
+      }
+      const template = await storage.createShiftTemplate({
+        tenantId: req.session.tenantId,
+        name,
+        startTime,
+        endTime,
+        defaultRoleId: defaultRoleId || null,
+        color: color || "#6366f1",
+      });
+      res.status(201).json(template);
+    } catch (error: any) {
+      if (error?.code === "23505") {
+        return res.status(400).json({ error: "A shift template with this name already exists" });
+      }
+      res.status(500).json({ error: "Failed to create shift template" });
+    }
+  });
+
+  // Update shift template
+  app.patch("/api/shift-templates/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getShiftTemplate(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Shift template not found" });
+      }
+      const { name, startTime, endTime, defaultRoleId, color } = req.body;
+      const template = await storage.updateShiftTemplate(req.params.id, {
+        name: name || existing.name,
+        startTime: startTime || existing.startTime,
+        endTime: endTime || existing.endTime,
+        defaultRoleId: defaultRoleId !== undefined ? defaultRoleId : existing.defaultRoleId,
+        color: color || existing.color,
+      });
+      res.json(template);
+    } catch (error: any) {
+      if (error?.code === "23505") {
+        return res.status(400).json({ error: "A shift template with this name already exists" });
+      }
+      res.status(500).json({ error: "Failed to update shift template" });
+    }
+  });
+
+  // Delete shift template
+  app.delete("/api/shift-templates/:id", requireRole("tenant_admin"), async (req, res) => {
+    try {
+      const existing = await storage.getShiftTemplate(req.params.id);
+      if (!existing || existing.tenantId !== req.session.tenantId) {
+        return res.status(404).json({ error: "Shift template not found" });
+      }
+      await storage.deleteShiftTemplate(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete shift template" });
+    }
+  });
+
   // Get skill roles for the current logged-in employee (self)
   app.get("/api/my-skill-roles", requireRole("tenant_admin", "manager", "employee"), async (req, res) => {
     try {
