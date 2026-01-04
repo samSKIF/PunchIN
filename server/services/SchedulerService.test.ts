@@ -6,6 +6,7 @@ import {
   isDateInPast,
   validateShiftAssignment,
 } from "./SchedulerService";
+import type { User, Tenant, Schedule, EmployeeAvailability } from "../../shared/schema";
 
 vi.mock("../storage", () => ({
   storage: {
@@ -17,6 +18,88 @@ vi.mock("../storage", () => ({
 }));
 
 import { storage } from "../storage";
+
+/**
+ * Creates a partial mock of a type for testing.
+ * @param data Partial data to mock
+ * @returns Data cast to the full type for test mocking
+ */
+function createMock<T>(data: Partial<T>): T {
+  return data as T;
+}
+
+/** Creates a mock user with minimal required fields */
+function createMockUser(overrides: Partial<User>): User {
+  return createMock<User>({
+    id: "user-1",
+    tenantId: "tenant-1",
+    username: "testuser",
+    fullName: "Test User",
+    email: null,
+    phone: null,
+    passwordHash: null,
+    pinHash: null,
+    role: "employee",
+    isActive: true,
+    jobTitle: null,
+    hourlyRate: null,
+    maxWeeklyHours: 40,
+    useCompanyWeeklyLimit: false,
+    overtimeAllowed: false,
+    canEditOwnTimesheets: false,
+    canManageSchedules: false,
+    hiringDate: null,
+    profilePictureUrl: null,
+    identityDocumentType: null,
+    identityDocumentNumber: null,
+    identityDocumentUrl: null,
+    managerViewScope: null,
+    ...overrides,
+  });
+}
+
+/** Creates a mock schedule with minimal required fields */
+function createMockSchedule(overrides: Partial<Schedule>): Schedule {
+  return createMock<Schedule>({
+    id: "schedule-1",
+    tenantId: "tenant-1",
+    locationId: "loc-1",
+    userId: "user-1",
+    startTime: new Date(),
+    endTime: new Date(),
+    skillRoleId: null,
+    notes: null,
+    isPublished: false,
+    ...overrides,
+  });
+}
+
+/** Creates a mock availability entry */
+function createMockAvailability(overrides: Partial<EmployeeAvailability>): EmployeeAvailability {
+  return createMock<EmployeeAvailability>({
+    id: "avail-1",
+    userId: "user-1",
+    dayOfWeek: "monday",
+    isAvailable: true,
+    startTime: "09:00",
+    endTime: "17:00",
+    ...overrides,
+  });
+}
+
+/** Creates a mock tenant */
+function createMockTenant(overrides: Partial<Tenant>): Tenant {
+  return createMock<Tenant>({
+    id: "tenant-1",
+    name: "Test Company",
+    companyCode: "TEST",
+    subscriptionStatus: "active",
+    availabilityEditPermission: "admin_only",
+    defaultWeeklyHoursLimit: 40,
+    currency: "USD",
+    ...overrides,
+  });
+}
 
 describe("SchedulerService", () => {
   beforeEach(() => {
@@ -167,12 +250,10 @@ describe("SchedulerService", () => {
     });
 
     it("allows shift within weekly limit", async () => {
-      vi.mocked(storage.getUser).mockResolvedValue({
-        id: "user-1",
-        tenantId: "tenant-1",
+      vi.mocked(storage.getUser).mockResolvedValue(createMockUser({
         maxWeeklyHours: 40,
         useCompanyWeeklyLimit: false,
-      } as any);
+      }));
       vi.mocked(storage.getSchedulesByUserAndDateRange).mockResolvedValue([]);
       
       const result = await checkWeeklyHoursLimit(
@@ -185,39 +266,17 @@ describe("SchedulerService", () => {
     });
 
     it("detects weekly hours limit exceeded", async () => {
-      vi.mocked(storage.getUser).mockResolvedValue({
-        id: "user-1",
-        tenantId: "tenant-1",
+      vi.mocked(storage.getUser).mockResolvedValue(createMockUser({
         maxWeeklyHours: 40,
         useCompanyWeeklyLimit: false,
-      } as any);
+      }));
       vi.mocked(storage.getSchedulesByUserAndDateRange).mockResolvedValue([
-        {
-          id: "s1",
-          startTime: new Date("2025-01-06T09:00:00"),
-          endTime: new Date("2025-01-06T17:00:00"),
-        },
-        {
-          id: "s2",
-          startTime: new Date("2025-01-07T09:00:00"),
-          endTime: new Date("2025-01-07T17:00:00"),
-        },
-        {
-          id: "s3",
-          startTime: new Date("2025-01-08T09:00:00"),
-          endTime: new Date("2025-01-08T17:00:00"),
-        },
-        {
-          id: "s4",
-          startTime: new Date("2025-01-09T09:00:00"),
-          endTime: new Date("2025-01-09T17:00:00"),
-        },
-        {
-          id: "s5",
-          startTime: new Date("2025-01-10T09:00:00"),
-          endTime: new Date("2025-01-10T17:00:00"),
-        },
-      ] as any);
+        createMockSchedule({ id: "s1", startTime: new Date("2025-01-06T09:00:00"), endTime: new Date("2025-01-06T17:00:00") }),
+        createMockSchedule({ id: "s2", startTime: new Date("2025-01-07T09:00:00"), endTime: new Date("2025-01-07T17:00:00") }),
+        createMockSchedule({ id: "s3", startTime: new Date("2025-01-08T09:00:00"), endTime: new Date("2025-01-08T17:00:00") }),
+        createMockSchedule({ id: "s4", startTime: new Date("2025-01-09T09:00:00"), endTime: new Date("2025-01-09T17:00:00") }),
+        createMockSchedule({ id: "s5", startTime: new Date("2025-01-10T09:00:00"), endTime: new Date("2025-01-10T17:00:00") }),
+      ]);
       
       const result = await checkWeeklyHoursLimit(
         "user-1",
@@ -229,37 +288,18 @@ describe("SchedulerService", () => {
     });
 
     it("uses company weekly limit when configured", async () => {
-      vi.mocked(storage.getUser).mockResolvedValue({
-        id: "user-1",
-        tenantId: "tenant-1",
+      vi.mocked(storage.getUser).mockResolvedValue(createMockUser({
         useCompanyWeeklyLimit: true,
-      } as any);
-      vi.mocked(storage.getTenant).mockResolvedValue({
-        id: "tenant-1",
+      }));
+      vi.mocked(storage.getTenant).mockResolvedValue(createMockTenant({
         defaultWeeklyHoursLimit: 35,
-      } as any);
+      }));
       vi.mocked(storage.getSchedulesByUserAndDateRange).mockResolvedValue([
-        {
-          id: "s1",
-          startTime: new Date("2025-01-06T09:00:00"),
-          endTime: new Date("2025-01-06T17:00:00"),
-        },
-        {
-          id: "s2",
-          startTime: new Date("2025-01-07T09:00:00"),
-          endTime: new Date("2025-01-07T17:00:00"),
-        },
-        {
-          id: "s3",
-          startTime: new Date("2025-01-08T09:00:00"),
-          endTime: new Date("2025-01-08T17:00:00"),
-        },
-        {
-          id: "s4",
-          startTime: new Date("2025-01-09T09:00:00"),
-          endTime: new Date("2025-01-09T17:00:00"),
-        },
-      ] as any);
+        createMockSchedule({ id: "s1", startTime: new Date("2025-01-06T09:00:00"), endTime: new Date("2025-01-06T17:00:00") }),
+        createMockSchedule({ id: "s2", startTime: new Date("2025-01-07T09:00:00"), endTime: new Date("2025-01-07T17:00:00") }),
+        createMockSchedule({ id: "s3", startTime: new Date("2025-01-08T09:00:00"), endTime: new Date("2025-01-08T17:00:00") }),
+        createMockSchedule({ id: "s4", startTime: new Date("2025-01-09T09:00:00"), endTime: new Date("2025-01-09T17:00:00") }),
+      ]);
       
       const result = await checkWeeklyHoursLimit(
         "user-1",
@@ -287,15 +327,13 @@ describe("SchedulerService", () => {
 
     it("allows shift within availability window", async () => {
       vi.mocked(storage.getEmployeeAvailability).mockResolvedValue([
-        {
-          id: "avail-1",
-          userId: "user-1",
+        createMockAvailability({
           dayOfWeek: "friday",
           isAvailable: true,
           startTime: "08:00",
           endTime: "18:00",
-        },
-      ] as any);
+        }),
+      ]);
       
       const result = await checkAvailabilityConflict(
         "user-1",
@@ -308,15 +346,13 @@ describe("SchedulerService", () => {
 
     it("detects shift outside availability window", async () => {
       vi.mocked(storage.getEmployeeAvailability).mockResolvedValue([
-        {
-          id: "avail-1",
-          userId: "user-1",
+        createMockAvailability({
           dayOfWeek: "friday",
           isAvailable: true,
           startTime: "09:00",
           endTime: "14:00",
-        },
-      ] as any);
+        }),
+      ]);
       
       const result = await checkAvailabilityConflict(
         "user-1",
@@ -329,15 +365,13 @@ describe("SchedulerService", () => {
 
     it("detects unavailable day", async () => {
       vi.mocked(storage.getEmployeeAvailability).mockResolvedValue([
-        {
-          id: "avail-1",
-          userId: "user-1",
+        createMockAvailability({
           dayOfWeek: "friday",
           isAvailable: false,
           startTime: null,
           endTime: null,
-        },
-      ] as any);
+        }),
+      ]);
       
       const result = await checkAvailabilityConflict(
         "user-1",
